@@ -1,0 +1,460 @@
+import { Platform } from "react-native";
+import { ENTER, SHAPE } from "./material-css";
+
+// Paseo는 칸을 나누거나 사이드바를 접을 때 배치를 한 번에 바꾼다. 바뀌기 전의 자리를 기억해 두었다가
+// 옛 자리에서 새 자리로 움직여 보이게 한다. 실제 크기는 한 번만 바뀌므로 터미널도 한 번만 다시 맞춘다.
+
+type Frame = Record<string, string | number>;
+interface Timing {
+  duration: number;
+  delay?: number;
+  easing?: string;
+  fill?: "backwards" | "forwards" | "both";
+  pseudoElement?: string;
+}
+interface Motion {
+  cancel(): void;
+  finished: Promise<unknown>;
+}
+interface El {
+  isConnected: boolean;
+  offsetLeft: number;
+  offsetTop: number;
+  offsetWidth: number;
+  offsetHeight: number;
+  offsetParent: El | null;
+  children: ArrayLike<El>;
+  style: { cssText: string; setProperty(name: string, value: string): void };
+  getAttribute(name: string): string | null;
+  setAttribute(name: string, value: string): void;
+  removeAttribute(name: string): void;
+  hasAttribute(name: string): boolean;
+  querySelector(selector: string): El | null;
+  querySelectorAll(selector: string): ArrayLike<El>;
+  closest(selector: string): El | null;
+  cloneNode(deep: true): El;
+  append(child: El): void;
+  remove(): void;
+  animate(frames: Frame[], timing: Timing): Motion;
+}
+interface Observer {
+  observe(target: El): void;
+  disconnect(): void;
+}
+interface MotionGlobals {
+  document: {
+    documentElement: El;
+    body: El;
+    querySelector(selector: string): El | null;
+    querySelectorAll(selector: string): ArrayLike<El>;
+  };
+  matchMedia(query: string): { matches: boolean };
+  ResizeObserver: new (callback: () => void) => Observer;
+}
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+interface Placed {
+  el: El;
+  rect: Rect;
+}
+/** 칸이 하나면 제목 줄이 칸 안에 들어온다. `rect`는 제목 줄을 뺀 자리이고 `top`은 그 줄이 차지한 높이다. */
+interface Pane extends Placed {
+  top: number;
+}
+interface Snapshot {
+  /** 이 값이 달라질 때만 움직인다. 경계선을 끌거나 창 크기를 바꾸는 동안에는 손을 바로 따라가야 한다. */
+  key: string;
+  canvas: Placed;
+  panes: Map<string, Pane>;
+  header: Placed | null;
+  side: Placed | null;
+  explorer: Placed | null;
+}
+
+const web = Platform.OS === "web" ? (globalThis as unknown as MotionGlobals) : null;
+const SLIDE_ATTRIBUTE = "data-material-you-slide";
+/** 사이드바 자리에 다는 표시. 이름이 루트와 같으면 `> div` 규칙 때문에 화면의 모든 `div`를 다시 계산한다. */
+const SLOT_SLIDE = "data-my-slide";
+const GHOST = "data-my-ghost";
+const MOVE_MS = 200;
+const ENTER_MS = 220;
+const ENTER_DELAY_MS = 120;
+const EXIT_MS = 150;
+/** 닫히는 칸이 먼저 줄어든 뒤 이웃이 미끄러진다. */
+const AFTER_EXIT_MS = 120;
+/** Paseo가 새 칸의 크기를 한두 프레임 늦게 정한다. 그동안 달라지는 자리는 같은 움직임으로 본다. */
+const SETTLE_MS = 100;
+const STEPS = 16;
+const EASE = "cubic-bezier(0.2, 0, 0, 1)";
+
+const SHELL = '[data-testid="wide-shell"]';
+const SLOT = '[data-testid="leading-region-slot"]';
+const PANE = '[data-testid="split-group-child"] [data-testid^="workspace-pane-"]';
+const HEADER_ID = "composer-dock-header";
+const HEADER = `[data-testid="${HEADER_ID}"]`;
+const HANDLES = '[data-testid="workspace-split-resize-handle"]';
+
+/** 막대 아이콘의 가운데(20px)와 펼친 사이드바 아이콘의 가운데(24px)의 차이 */
+const RAIL_SHIFT = 4;
+/** 막대와 펼친 사이드바에서 자리나 모양이 다른 것 */
+const CHANGING = [
+  '[data-testid="sidebar-top-chrome"] [role="button"]:not([data-testid="menu-button"])',
+  '[data-testid="sidebar-usage"]',
+  '[data-testid="sidebar-footer-bottom-line"] > *',
+].join(", ");
+
+/** `EASE`의 값. 안쪽 내용을 되돌리는 배율은 곡선이 달라 직접 계산해 프레임으로 넘긴다. */
+export function ease(time: number): number {
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 24; i++) {
+    const middle = (low + high) / 2;
+    const x = 3 * (1 - middle) ** 2 * middle * 0.2 + middle ** 3;
+    if (x < time) low = middle;
+    else high = middle;
+  }
+  return 3 * (1 - low) * low ** 2 + low ** 3;
+}
+const CURVE = Array.from({ length: STEPS + 1 }, (_, i) => ease(i / STEPS));
+
+export function motionCss(on: string): string {
+  const slide = `${on}[${SLIDE_ATTRIBUTE}] ${SHELL}`;
+  // 막대의 폭 규칙(railCss)과 우선순위가 같아야 뒤에 적힌 이 규칙이 이긴다.
+  const panel = `${on} ${SHELL} ${SLOT}[${SLOT_SLIDE}] [data-testid="agent-list-panel"]`;
+  const still = "@media (prefers-reduced-motion: no-preference)";
+  return [
+    // 물려주면 값이 바뀔 때마다 사이드바의 모든 요소를 다시 계산하므로, 쓰는 요소마다 직접 적는다.
+    ...["--my-slide", "--my-slide-to"].map(
+      (name) => `@property ${name} { syntax: "<length>"; inherits: false; initial-value: 0px; }`,
+    ),
+    // 자리는 이미 새 폭으로 잡아 두고, 사이드바의 판만 그 위에서 늘어나거나 줄어든다.
+    `${slide} [data-testid="leading-region-slot"] { z-index: 1; width: var(--my-slide-to) !important; flex: none; }`,
+    `${panel} { width: var(--my-slide) !important; min-width: 0 !important; overflow: hidden; }`,
+    `${panel} > div { width: var(--my-slide-to) !important; min-width: 0 !important; }`,
+    `${slide} [data-testid="workspace-shell"] { clip-path: none; }`,
+    `${slide} [data-testid="dock-divider-right"], ${slide} [data-testid="left-sidebar-resize-handle"] { opacity: 0; }`,
+    `[${GHOST}] { background: color-mix(in srgb, var(--my-surface0, transparent) 90%, transparent); border-radius: ${SHAPE.large}px; }`,
+    `@keyframes material-you-pop { from { opacity: 0; translate: -8px 0; } }`,
+    `@keyframes material-you-fade { from { opacity: 0; } }`,
+    `${still} { ${on} [data-testid="split-drop-preview"] {
+      transition: left ${MOVE_MS}ms ${EASE}, top ${MOVE_MS}ms ${EASE}, width ${MOVE_MS}ms ${EASE}, height ${MOVE_MS}ms ${EASE};
+      animation: material-you-fade 120ms ease-out; } }`,
+  ].join("\n");
+}
+
+/** 옆으로 펼쳐지는 판에 붙이는 규칙 */
+export const popIn = `animation: material-you-pop 250ms ${ENTER};`;
+
+/** 진행 중인 변형을 뺀, 배치상의 자리 */
+function layout(el: El): Rect {
+  let x = 0;
+  let y = 0;
+  for (let node: El | null = el; node; node = node.offsetParent) {
+    x += node.offsetLeft;
+    y += node.offsetTop;
+  }
+  return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+}
+const place = (el: El | null | undefined): Placed | null =>
+  el && el.offsetHeight > 0 ? { el, rect: layout(el) } : null;
+const same = (a: Rect, b: Rect) =>
+  Math.abs(a.x - b.x) < 1 &&
+  Math.abs(a.y - b.y) < 1 &&
+  Math.abs(a.w - b.w) < 1 &&
+  Math.abs(a.h - b.h) < 1;
+
+function withoutHeader({ el, rect }: Placed): Pane {
+  const children = Array.from(el.children);
+  const index = children.findIndex(
+    (child) => child.getAttribute("data-testid") === HEADER_ID || child.querySelector(HEADER),
+  );
+  const top = index < 0 ? 0 : (children[index + 1]?.offsetTop ?? 0);
+  return { el, top, rect: { ...rect, y: rect.y + top, h: rect.h - top } };
+}
+
+export interface MotionEngine {
+  update(enabled: boolean): void;
+  dispose(): void;
+}
+
+export function createMotion(railAttribute: string): MotionEngine {
+  if (!web) return { update() {}, dispose() {} };
+  const { document } = web;
+  const root = document.documentElement;
+  let enabled = false;
+  let last: Snapshot | null = null;
+  let from: { shot: Snapshot; until: number } | null = null;
+  let running: Motion[] = [];
+  let watched = new Set<El>();
+
+  function snapshot(): Snapshot | null {
+    const canvas = Array.from(document.querySelectorAll(`${SHELL} [data-testid="workspace-shell"]`))
+      .map(place)
+      .find((item) => item !== null);
+    if (!canvas) return null;
+    const panes = new Map<string, Pane>();
+    for (const el of Array.from(canvas.el.querySelectorAll(PANE))) {
+      const item = place(el);
+      if (item) panes.set(el.getAttribute("data-testid") ?? "", withoutHeader(item));
+    }
+    const header = Array.from(canvas.el.querySelectorAll(HEADER)).find((el) => el.offsetHeight > 0);
+    const side = place(document.querySelector(`${SHELL} [data-testid="agent-list-panel"]`));
+    const explorer = place(
+      Array.from(document.querySelectorAll(`${SHELL} [data-testid="file-explorer-panel"]`)).find(
+        (el) => el.offsetHeight > 0,
+      ),
+    );
+    const sideState = side ? (side.el.closest(SLOT)?.hasAttribute(railAttribute) ? "rail" : "wide") : "none";
+    return {
+      key: [...panes.keys(), sideState, explorer ? "explorer" : ""].join("|"),
+      canvas,
+      panes,
+      header: place(header),
+      side,
+      explorer,
+    };
+  }
+
+  const play = (el: El, frames: Frame[], timing: Timing) => {
+    const motion = el.animate(frames, timing);
+    motion.finished.catch(() => {});
+    running.push(motion);
+    return motion;
+  };
+  let sliding: El | null = null;
+  /** 미끄러지는 사이드바 자리. 칸의 규칙은 루트의 표시를 본다. */
+  const setSliding = (slot: El | null) => {
+    if (sliding !== slot) sliding?.removeAttribute(SLOT_SLIDE);
+    sliding = slot;
+    if (slot) {
+      root.setAttribute(SLIDE_ATTRIBUTE, "");
+      slot.setAttribute(SLOT_SLIDE, "");
+    } else root.removeAttribute(SLIDE_ATTRIBUTE);
+  };
+  const stop = () => {
+    for (const motion of running) motion.cancel();
+    running = [];
+  };
+
+  /** 판은 옛 자리에서 새 자리로 늘이고, 안쪽은 거꾸로 되돌려 글자가 찌그러지지 않게 한다. */
+  function movePane({ el, rect: to, top }: Pane, was: Rect, delay: number) {
+    if (same(was, to) || to.w < 2 || to.h < 2) return;
+    const timing: Timing = { duration: MOVE_MS, delay, fill: "backwards" };
+    const at = CURVE.map((e) => {
+      const w = was.w + (to.w - was.w) * e;
+      const h = was.h + (to.h - was.h) * e;
+      return { x: (was.x - to.x) * (1 - e), y: (was.y - to.y) * (1 - e), w, sx: w / to.w, sy: h / to.h };
+    });
+    // 제목 줄은 칸과 따로 움직이므로 그 높이까지는 옆으로 넘쳐도 자르지 않는다.
+    const clip = `polygon(-9999px -9999px, 9999px -9999px, 9999px ${top}px, 100% ${top}px, 100% 100%, 0 100%, 0 ${top}px, -9999px ${top}px)`;
+    play(
+      el,
+      at.map(({ x, y, sx, sy }) => ({
+        transformOrigin: `0 ${top}px`,
+        transform: `translate(${x}px, ${y}px) scale(${sx}, ${sy})`,
+        ...(top > 0 ? { overflow: "visible", clipPath: clip } : { overflow: "hidden" }),
+      })),
+      timing,
+    );
+    const children = Array.from(el.children);
+    children.forEach((child, index) => {
+      const title = top > 0 && child.offsetTop < top;
+      // 대화는 가운데에 맞춰져 있어 가운데를, 탭 줄과 터미널은 왼쪽을 붙든다.
+      const centered = index === children.length - 1 && !child.querySelector(".xterm");
+      play(
+        child,
+        at.map(({ x, y, w, sx, sy }) => {
+          const dx = title ? -x : centered ? (w - to.w) / 2 : 0;
+          const dy = title ? -y : 0;
+          return {
+            transformOrigin: `${-child.offsetLeft}px ${top - child.offsetTop}px`,
+            transform: `translate(${dx / sx}px, ${dy / sy}px) scale(${1 / sx}, ${1 / sy})`,
+          };
+        }),
+        timing,
+      );
+    });
+  }
+
+  /** 제목은 왼쪽 끝을, 오른쪽 단추들은 오른쪽 끝을 따라간다. */
+  function moveHeader(header: El, left: number, right: number, delay: number) {
+    const items = Array.from(header.querySelector('[data-testid="screen-header-row"]')?.children ?? []);
+    items.forEach((item, index) => {
+      const shift = index > 0 && index === items.length - 1 ? right : left;
+      if (Math.abs(shift) < 1) return;
+      play(item, [{ translate: `${shift}px 0` }, { translate: "0 0" }], {
+        duration: MOVE_MS,
+        delay,
+        easing: EASE,
+        fill: "backwards",
+      });
+    });
+  }
+
+  function slideSide(side: Placed | null, was: number) {
+    if (!side || Math.abs(side.rect.w - was) < 1) return;
+    const slot = side.el.closest(SLOT);
+    for (const el of [slot, ...Array.from(side.el.children)]) el?.style.setProperty("--my-slide-to", `${side.rect.w}px`);
+    setSliding(slot);
+    const timing = { duration: MOVE_MS, easing: EASE };
+    const motion = play(
+      side.el,
+      [{ "--my-slide": `${was}px` }, { "--my-slide": `${side.rect.w}px` }],
+      timing,
+    );
+    const done = () => setSliding(null);
+    motion.finished.then(done, () => {});
+    const [inner] = Array.from(side.el.children);
+    if (was < 1) {
+      if (inner) play(inner, [{ opacity: 0 }, { opacity: 1 }], { duration: MOVE_MS, easing: "ease-out" });
+      return;
+    }
+    // 막대와 펼친 사이드바는 아이콘의 높이가 같다. 가로로 조금 다른 만큼만 미끄러뜨리고, 자리가 바뀌는 것만 서서히 보인다.
+    const shift = side.rect.w > was ? -RAIL_SHIFT : RAIL_SHIFT;
+    if (inner) play(inner, [{ translate: `${shift}px 0` }, { translate: "0 0" }], timing);
+    for (const el of Array.from(side.el.querySelectorAll(CHANGING))) {
+      play(el, [{ opacity: 0 }, { opacity: 1 }], { duration: MOVE_MS, easing: "ease-out" });
+    }
+  }
+
+  /** 닫힌 칸은 이미 화면에서 빠졌으므로 사본을 그 자리에 세워 줄어들게 한다. */
+  function leaveGhost({ el, rect }: Placed) {
+    const ghost = el.cloneNode(true);
+    for (const heavy of Array.from(ghost.querySelectorAll("iframe, webview, video, audio, object, embed"))) {
+      heavy.remove();
+    }
+    for (const node of [ghost, ...Array.from(ghost.querySelectorAll("[data-testid], [id]"))]) {
+      node.removeAttribute("data-testid");
+      node.removeAttribute("id");
+    }
+    ghost.setAttribute(GHOST, "");
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.setAttribute("inert", "");
+    ghost.style.cssText = `position: fixed; left: ${rect.x}px; top: ${rect.y}px; width: ${rect.w}px; height: ${rect.h}px;
+      margin: 0; overflow: hidden; pointer-events: none;`;
+    document.body.append(ghost);
+    const motion = ghost.animate(
+      [
+        { opacity: 1, transform: "scale(1)" },
+        { opacity: 0, transform: "scale(0.85)" },
+      ],
+      { duration: EXIT_MS, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+    );
+    const done = () => ghost.remove();
+    motion.finished.then(done, done);
+  }
+
+  function animate(before: Snapshot, now: Snapshot, delay: number) {
+    stop();
+    setSliding(null);
+    const known = [...now.panes.keys()].some((id) => before.panes.has(id));
+    for (const [id, pane] of now.panes) {
+      const was = before.panes.get(id);
+      if (was) {
+        movePane(pane, was.rect, delay);
+      } else if (known) {
+        play(
+          pane.el,
+          [
+            { opacity: 0, transform: "scale(0.85)" },
+            { opacity: 1, transform: "scale(1)" },
+          ],
+          { duration: ENTER_MS, delay: ENTER_DELAY_MS, easing: "cubic-bezier(0.215, 0.61, 0.355, 1)", fill: "backwards" },
+        );
+      }
+    }
+    if (before.header && now.header) {
+      const a = before.header.rect;
+      const b = now.header.rect;
+      moveHeader(now.header.el, a.x - b.x, a.x + a.w - b.x - b.w, delay);
+    }
+    // 경계선은 칸보다 먼저 새 자리에 가 있으므로 움직임이 끝난 뒤에 보인다.
+    for (const handle of Array.from(now.canvas.el.querySelectorAll(HANDLES))) {
+      play(handle, [{ opacity: 0 }, { opacity: 0 }], { duration: MOVE_MS + delay });
+    }
+    const shift = before.canvas.rect.x - now.canvas.rect.x;
+    if (Math.abs(shift) >= 1) {
+      slideSide(now.side, before.side?.rect.w ?? 0);
+      for (const pseudoElement of ["::before", "::after"]) {
+        play(now.canvas.el, [{ left: `${shift}px` }, { left: "0px" }], {
+          duration: MOVE_MS,
+          easing: EASE,
+          pseudoElement,
+        });
+      }
+    }
+    if (now.explorer && !before.explorer) {
+      play(
+        now.explorer.el,
+        [{ translate: `${now.explorer.rect.w}px 0` }, { translate: "0 0" }],
+        { duration: MOVE_MS, easing: EASE },
+      );
+    }
+  }
+
+  let delay = 0;
+  function refresh() {
+    if (!enabled) return;
+    const now = snapshot();
+    watch(now);
+    const before = last;
+    last = now;
+    const still = web!.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // 다른 워크스페이스로 넘어간 것은 배치가 바뀐 것이 아니다.
+    if (!now || !before || before.canvas.el !== now.canvas.el || still) {
+      from = null;
+      return;
+    }
+    if (now.key !== before.key) {
+      const closed = [...before.panes].filter(([id, { el }]) => !now.panes.has(id) && !el.isConnected);
+      const stays = [...now.panes.keys()].some((id) => before.panes.has(id));
+      delay = closed.length > 0 && stays ? AFTER_EXIT_MS : 0;
+      if (stays) for (const [, pane] of closed) leaveGhost(pane);
+      from = { shot: before, until: Date.now() + SETTLE_MS };
+      animate(before, now, delay);
+    } else if (from && Date.now() < from.until && moved(before, now)) {
+      animate(from.shot, now, delay);
+    }
+  }
+  const moved = (a: Snapshot, b: Snapshot) =>
+    !same(a.canvas.rect, b.canvas.rect) ||
+    [...b.panes].some(([id, { rect }]) => {
+      const was = a.panes.get(id);
+      return !was || !same(was.rect, rect);
+    });
+
+  const observer = new web.ResizeObserver(refresh);
+  function watch(now: Snapshot | null) {
+    const targets = now
+      ? [now.canvas, now.side, now.explorer, ...now.panes.values()].flatMap((item) => (item ? [item.el] : []))
+      : [];
+    if (targets.length === watched.size && targets.every((el) => watched.has(el))) return;
+    observer.disconnect();
+    watched = new Set(targets);
+    for (const el of targets) observer.observe(el);
+  }
+  const reset = () => {
+    observer.disconnect();
+    watched = new Set();
+    stop();
+    setSliding(null);
+    last = null;
+    from = null;
+  };
+
+  return {
+    update(next) {
+      if (enabled !== next) {
+        enabled = next;
+        if (!enabled) reset();
+      }
+      // 워크스페이스를 새로 열었을 때 지켜볼 곳을 찾는다.
+      if (enabled && !last?.canvas.el.isConnected) refresh();
+    },
+    dispose: reset,
+  };
+}

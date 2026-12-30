@@ -1,0 +1,137 @@
+import { useRpc, type PluginSurfaceProps } from "@getpaseo/plugin/client";
+import { SettingsAction, SettingsCard, SettingsSection } from "@getpaseo/plugin/client/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, type ReactNode } from "react";
+import { Image, Pressable, Text, View } from "react-native";
+import {
+  addWallpaperRpc,
+  listWallpapersRpc,
+  randomWallpaperRpc,
+  removeWallpaperRpc,
+} from "../shared/contracts";
+import { canPickImages, pickImages } from "./web";
+
+const QUERY = ["material-you", "wallpapers"];
+
+interface Props {
+  theme: PluginSurfaceProps["theme"];
+  /** 지금 쓰는 월페이퍼. 다른 색 원본을 쓰면 null */
+  selected: string | null;
+  onSelect(id: string): void;
+  /** 목록 위에 이어 붙일 설정 줄 */
+  children?: ReactNode;
+}
+
+export function Wallpapers({ theme, selected, onSelect, children }: Props) {
+  const list = useRpc(listWallpapersRpc);
+  const add = useRpc(addWallpaperRpc);
+  const random = useRpc(randomWallpaperRpc);
+  const remove = useRpc(removeWallpaperRpc);
+  const client = useQueryClient();
+  const refresh = () => client.invalidateQueries({ queryKey: QUERY });
+  const items = useQuery({ queryKey: QUERY, queryFn: () => list({}) });
+  // 자동으로 바뀌면 목록에 새 이미지가 들어오거나 빠질 수 있다.
+  useEffect(() => {
+    void client.invalidateQueries({ queryKey: QUERY });
+  }, [client, selected]);
+  const adding = useMutation({
+    mutationFn: async () => {
+      let last: string | null = null;
+      for (const read of await pickImages()) last = (await add(await read())).id;
+      return last;
+    },
+    onSuccess: (id) => {
+      if (id) onSelect(id);
+    },
+    onSettled: refresh,
+  });
+  const drawing = useMutation({
+    mutationFn: () => random({}),
+    onSuccess: ({ id }) => onSelect(id),
+    onSettled: refresh,
+  });
+  const busy = adding.isPending || drawing.isPending;
+  const removing = useMutation({ mutationFn: (id: string) => remove({ id }), onSettled: refresh });
+  const error = adding.error ?? removing.error ?? items.error;
+  const { colors } = theme;
+  const all = items.data?.items ?? [];
+
+  return (
+    <SettingsSection title="월페이퍼">
+      <SettingsCard>
+        <SettingsAction
+          label="이미지 등록"
+          hint={
+            canPickImages
+              ? "고른 이미지의 사본을 보관하고 바로 적용합니다"
+              : "이미지 등록은 데스크톱과 웹에서 할 수 있습니다"
+          }
+          error={error ? error.message : undefined}
+          actionLabel={adding.isPending ? "등록 중" : "이미지 선택"}
+          disabled={!canPickImages || busy}
+          onPress={() => adding.mutate()}
+        />
+        <SettingsAction
+          label="랜덤 월페이퍼"
+          hint="konachan.net에서 전체 이용가 이미지를 한 장 받아 등록하고 바로 적용합니다"
+          error={drawing.error ? drawing.error.message : undefined}
+          actionLabel={drawing.isPending ? "받는 중" : "랜덤 받기"}
+          disabled={busy}
+          onPress={() => drawing.mutate()}
+        />
+        {children}
+        {all.length === 0 ? null : (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, padding: 16 }}>
+            {all.map(({ id, thumb }, index) => {
+              const active = id === selected;
+              return (
+                <View key={id} style={{ width: 148, gap: 4 }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`월페이퍼 ${index + 1} 적용`}
+                    accessibilityState={{ selected: active }}
+                    onPress={() => onSelect(id)}
+                    style={{
+                      height: 88,
+                      borderRadius: 10,
+                      borderWidth: 2,
+                      borderColor: active ? colors.accent : colors.border,
+                      backgroundColor: colors.surface2,
+                      overflow: "hidden",
+                    }}
+                  >
+                    {thumb ? (
+                      <Image
+                        source={{ uri: thumb }}
+                        resizeMode="cover"
+                        style={{ width: "100%", height: "100%" }}
+                      />
+                    ) : null}
+                  </Pressable>
+                  {active ? (
+                    <Text style={{ color: colors.foreground, fontSize: 12, textAlign: "center" }}>
+                      사용 중
+                    </Text>
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`월페이퍼 ${index + 1} 지우기`}
+                      disabled={removing.isPending}
+                      onPress={() => removing.mutate(id)}
+                    >
+                      <Text
+                        style={{ color: colors.foregroundMuted, fontSize: 12, textAlign: "center" }}
+                      >
+                        지우기
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        )}
+      </SettingsCard>
+    </SettingsSection>
+  );
+}
