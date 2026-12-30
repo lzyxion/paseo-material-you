@@ -9,12 +9,15 @@ import {
   randomWallpaperRpc,
   removeWallpaperRpc,
 } from "../shared/contracts";
+import { useMessages } from "./messages";
 import { canPickImages, pickImages } from "./web";
 
 const QUERY = ["material-you", "wallpapers"];
 
 /** 등록한 월페이퍼를 다룬다. `selected`는 지금 쓰는 것이고, 다른 색 원본을 쓰면 null이다. */
 export function useWallpapers(selected: string | null, onSelect: (id: string) => void) {
+  const { explain } = useMessages();
+  const say = (error: Error | null | undefined) => (error ? explain(error.message) : undefined);
   const list = useRpc(listWallpapersRpc);
   const add = useRpc(addWallpaperRpc);
   const random = useRpc(randomWallpaperRpc);
@@ -54,9 +57,9 @@ export function useWallpapers(selected: string | null, onSelect: (id: string) =>
     add: () => adding.mutate(),
     draw: () => drawing.mutate(),
     remove: (id: string) => removing.mutate(id),
-    listError: (adding.error ?? removing.error ?? items.error)?.message,
-    drawError: drawing.error?.message,
-    error: (adding.error ?? drawing.error ?? removing.error ?? items.error)?.message,
+    listError: say(adding.error ?? removing.error ?? items.error),
+    drawError: say(drawing.error),
+    error: say(adding.error ?? drawing.error ?? removing.error ?? items.error),
   };
 }
 export type Library = ReturnType<typeof useWallpapers>;
@@ -83,6 +86,7 @@ export function WallpaperGrid({
   library: Library;
   padding?: number;
 }) {
+  const { t } = useMessages();
   if (all.length === 0) return null;
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, padding }}>
@@ -92,7 +96,7 @@ export function WallpaperGrid({
           <View key={id} style={{ width: 148 }}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`월페이퍼 ${index + 1} 적용`}
+              accessibilityLabel={t("applyWallpaper", { number: index + 1 })}
               accessibilityState={{ selected: active }}
               onPress={() => select(id)}
               style={{
@@ -115,7 +119,7 @@ export function WallpaperGrid({
             {active ? (
               <View
                 accessibilityRole="image"
-                accessibilityLabel="사용 중"
+                accessibilityLabel={t("inUse")}
                 style={{ ...mark, backgroundColor: colors.accent, pointerEvents: "none" }}
               >
                 <Icon name="Check" size={14} color={colors.surface0} />
@@ -123,7 +127,7 @@ export function WallpaperGrid({
             ) : (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`월페이퍼 ${index + 1} 지우기`}
+                accessibilityLabel={t("deleteWallpaper", { number: index + 1 })}
                 disabled={removing}
                 onPress={() => remove(id)}
                 style={{ ...mark, backgroundColor: "rgba(0, 0, 0, 0.6)" }}
@@ -150,32 +154,33 @@ interface Props {
 }
 
 export function Wallpapers({ theme, selected, onSelect, randomFrom, children }: Props) {
+  const { t } = useMessages();
   const library = useWallpapers(selected, onSelect);
 
   return (
-    <SettingsSection title="월페이퍼">
+    <SettingsSection title={t("wallpaper")}>
       <SettingsCard>
         <SettingsAction
-          label="이미지 등록"
+          label={t("addImage")}
           hint={
             canPickImages
-              ? "고른 이미지의 사본을 보관하고 바로 적용합니다"
-              : "이미지 등록은 데스크톱과 웹에서 할 수 있습니다"
+              ? t("addHint")
+              : t("addUnavailable")
           }
           error={library.listError}
-          actionLabel={library.adding ? "등록 중" : "이미지 선택"}
+          actionLabel={library.adding ? t("adding") : t("chooseImage")}
           disabled={!canPickImages || library.busy}
           onPress={library.add}
         />
         <SettingsAction
-          label="랜덤 월페이퍼"
+          label={t("randomWallpaper")}
           hint={
             randomFrom
-              ? "아래에 적은 주소에서 이미지를 한 장 받아 등록하고 바로 적용합니다"
-              : "konachan.net에서 전체 이용가 이미지를 한 장 받아 등록하고 바로 적용합니다"
+              ? t("randomHintCustom")
+              : t("randomHint")
           }
           error={library.drawError}
-          actionLabel={library.drawing ? "받는 중" : "랜덤 받기"}
+          actionLabel={library.drawing ? t("downloading") : t("random")}
           disabled={library.busy}
           onPress={library.draw}
         />

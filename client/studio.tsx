@@ -3,6 +3,7 @@ import { Icon, ScrollView, SettingsAction, SettingsCard, SettingsSwitch, Sidebar
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useAppearance, type Values } from "./appearance";
+import { type Label, useMessages } from "./messages";
 import { SettingsSlider } from "./slider";
 import { useWallpapers, WallpaperGrid } from "./wallpapers";
 import { canPickImages } from "./web";
@@ -11,10 +12,10 @@ import { canPickImages } from "./web";
 
 export const STUDIO = "studio";
 
-const MODES: { label: string; icon: string; value: Values["mode"] }[] = [
-  { label: "자동", icon: "SunMoon", value: "auto" },
-  { label: "라이트", icon: "Sun", value: "light" },
-  { label: "다크", icon: "Moon", value: "dark" },
+const MODES: { label: Label; icon: string; value: Values["mode"] }[] = [
+  { label: "auto", icon: "SunMoon", value: "auto" },
+  { label: "light", icon: "Sun", value: "light" },
+  { label: "dark", icon: "Moon", value: "dark" },
 ];
 const SWATCHES = ["accent", "sidebarSelected", "control", "mutedForeground"] as const;
 
@@ -41,6 +42,7 @@ interface ChipProps {
 export function createStudio(openSettings: () => void) {
   return function Studio({ theme, layout }: PluginScreenProps) {
     const { colors } = theme;
+    const { t } = useMessages();
     const appearance = useAppearance(theme);
     const ready = appearance.status === "ready" ? appearance : null;
     const library = useWallpapers(ready?.wallpaperId ?? null, (id) => ready?.pickWallpaper(id));
@@ -52,13 +54,13 @@ export function createStudio(openSettings: () => void) {
         <View style={{ ...page, padding: 24 }}>
           {appearance.status === "failed" ? (
             <SettingsAction
-              label="설정을 읽지 못했습니다"
+              label={t("loadFailed")}
               error={appearance.error}
-              actionLabel="초기화"
+              actionLabel={t("reset")}
               onPress={appearance.reset}
             />
           ) : (
-            <Text style={{ color: colors.foregroundMuted }}>불러오는 중</Text>
+            <Text style={{ color: colors.foregroundMuted }}>{t("loading")}</Text>
           )}
         </View>
       );
@@ -110,17 +112,17 @@ export function createStudio(openSettings: () => void) {
     return (
       <ScrollView style={page} contentContainerStyle={{ padding: layout.compact ? 16 : 24, gap: 24 }}>
         {group(
-          "월페이퍼",
+          t("wallpaper"),
           <>
             <View style={row}>
               {chip({
-                label: library.adding ? "등록 중" : "이미지 등록",
+                label: library.adding ? t("adding") : t("addImage"),
                 icon: "ImagePlus",
                 disabled: !canPickImages || library.busy,
                 onPress: library.add,
               })}
               {chip({
-                label: library.drawing ? "받는 중" : "랜덤 받기",
+                label: library.drawing ? t("downloading") : t("random"),
                 icon: "Shuffle",
                 disabled: library.busy,
                 onPress: library.draw,
@@ -131,15 +133,15 @@ export function createStudio(openSettings: () => void) {
           </>,
         )}
         {group(
-          "색",
+          t("color"),
           <View style={{ ...row, alignItems: "center", gap: 16 }}>
             <View style={row}>
               {MODES.map(({ value, ...mode }) =>
-                chip({ ...mode, active: values.mode === value, onPress: () => save({ mode: value }) }),
+                chip({ ...mode, label: t(mode.label), active: values.mode === value, onPress: () => save({ mode: value }) }),
               )}
             </View>
             {palette ? (
-              <View accessibilityLabel="지금 쓰는 색" style={{ flexDirection: "row" }}>
+              <View accessibilityLabel={t("currentColors")} style={{ flexDirection: "row" }}>
                 {SWATCHES.map((name, index) => (
                   <View
                     key={name}
@@ -159,21 +161,21 @@ export function createStudio(openSettings: () => void) {
           </View>,
         )}
         {group(
-          "배경",
+          t("background"),
           <SettingsCard>
             <SettingsSwitch
-              label="배경 사진"
+              label={t("picture")}
               value={values.wallpaper}
               onValueChange={(wallpaper) => save({ wallpaper })}
             />
             {values.wallpaper ? (
-              <SettingsSlider {...slider("opacity")} label="패널 불투명도" min={30} max={100} unit="%" />
+              <SettingsSlider {...slider("opacity")} label={t("opacity")} min={30} max={100} unit="%" />
             ) : null}
-            {values.wallpaper ? <SettingsSlider {...slider("dim")} label="어둡게" min={0} max={90} unit="%" /> : null}
-            {values.wallpaper ? <SettingsSlider {...slider("blur")} label="흐리게" min={0} max={60} unit="px" /> : null}
+            {values.wallpaper ? <SettingsSlider {...slider("dim")} label={t("dim")} min={0} max={90} unit="%" /> : null}
+            {values.wallpaper ? <SettingsSlider {...slider("blur")} label={t("blur")} min={0} max={60} unit="px" /> : null}
           </SettingsCard>,
         )}
-        <View style={row}>{chip({ label: "자세한 설정", icon: "Settings2", onPress: openSettings })}</View>
+        <View style={row}>{chip({ label: t("moreSettings"), icon: "Settings2", onPress: openSettings })}</View>
       </ScrollView>
     );
   };

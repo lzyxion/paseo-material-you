@@ -133,7 +133,7 @@ export function startTheme(client: PluginClientContext): () => void {
     try {
       return await backdrop.prepare(await client.rpc(wallpaperRpc, { id }));
     } catch (error) {
-      console.warn("[material-you] 배경 사진을 불러오지 못했습니다", error);
+      console.warn("[material-you] Could not load the background picture", error);
       return null;
     }
   }

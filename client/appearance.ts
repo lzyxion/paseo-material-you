@@ -2,12 +2,14 @@ import { type PluginSurfaceProps, useSettings, useSubscription } from "@getpaseo
 import { useState } from "react";
 import type { z } from "zod";
 import { type Look, lookStream, preferences } from "../shared/contracts";
+import { useMessages } from "./messages";
 import { previewLook } from "./theme";
 
 export type Values = z.infer<(typeof preferences)["schema"]>;
 
 /** 저장한 설정과 지금 모습. 설정 화면과 사이드바에서 여는 화면이 함께 쓴다. */
 export function useAppearance(theme: PluginSurfaceProps["theme"]) {
+  const { explain } = useMessages();
   const settings = useSettings(preferences);
   const [problem, setProblem] = useState<string | null>(null);
   const [look, setLook] = useState<Look | null>(null);
@@ -34,7 +36,7 @@ export function useAppearance(theme: PluginSurfaceProps["theme"]) {
     look,
     selected,
     save,
-    error: saveError ? String(saveError) : problem,
+    error: saveError ? String(saveError) : problem && explain(problem),
     pickWallpaper: (libraryId: string) => save({ source: "library", libraryId, pickedAt: Date.now() }),
     /** 지금 쓰는 월페이퍼. 다른 색 원본을 쓰면 null */
     wallpaperId: values.source === "library" ? (look?.libraryId ?? values.libraryId) : null,

@@ -1,3 +1,4 @@
+import { labelNow } from "./messages";
 import { Platform } from "react-native";
 import { createRailTips, TIP_NAME } from "./rail-tips";
 import { clearTree, headOf, INITIAL, initials, markTree, openSection, type Section, TREE, type TreeElement } from "./rail-tree";
@@ -124,7 +125,14 @@ function addMore(
   label: string,
   icon: string,
 ): void {
-  if (!parent || parent.querySelector(`[data-my-more="${name}"]`)) return;
+  if (!parent) return;
+  const made = parent.querySelector(`[data-my-more="${name}"]`);
+  if (made) {
+    // 앱의 언어가 바뀌었을 수 있다.
+    write(made, "aria-label", label);
+    write(made, TIP_NAME, label);
+    return;
+  }
   const more = document.createElement("button");
   more.setAttribute("type", "button");
   more.setAttribute("data-my-more", name);
@@ -171,7 +179,7 @@ function keepMore(wanted: boolean, ...[document, parent, name, label, icon]: Par
 function markRail(document: RailGlobals["document"]): void {
   const topRow = document.querySelector(`${PANEL} [data-testid="sidebar-top-chrome"] > div`);
   const hasPlugins = document.querySelector(`${PANEL} ${PLUGIN}`) !== null;
-  keepMore(hasPlugins, document, topRow, "plugins", "플러그인", PUZZLE);
+  keepMore(hasPlugins, document, topRow, "plugins", labelNow("plugins"), PUZZLE);
   const nav = document.querySelector(`${PANEL} [data-testid="sidebar-nav-scroll"] > div`);
   const chrome = topRow?.closest('[data-testid="sidebar-top-chrome"]');
   if (chrome) writeStyle(chrome, "--my-nav", `${nav?.offsetHeight ?? 0}px`);
@@ -181,12 +189,12 @@ function markRail(document: RailGlobals["document"]): void {
   const view = document.querySelector(`${PANEL} ${VIEW}`);
   const fits = view !== null && markTree(view as unknown as TreeElement);
   if (chrome) writeStyle(chrome, "--my-head", fits ? `${TREE_HEAD}px` : "");
-  keepMore(view !== null && !fits, document, column, "view", "목록 열기", LIST);
+  keepMore(view !== null && !fits, document, column, "view", labelNow("openList"), LIST);
 
   const panel = document.querySelector(PANEL);
   const tools = document.querySelector(`${PANEL} ${TOOLS}`);
   if (tools) {
-    addMore(document, tools, "tools", "도구 열기", CHEVRON);
+    addMore(document, tools, "tools", labelNow("openTools"), CHEVRON);
     const items = Array.from(document.querySelectorAll(`${PANEL} ${TOOL}`));
     items.forEach((item, index) => writeStyle(item, "--my-tool", String(index)));
     writeStyle(tools, "--my-tools", String(items.length));

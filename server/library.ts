@@ -1,3 +1,4 @@
+import { failure } from "../shared/errors";
 import { access, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import jpeg from "jpeg-js";
@@ -16,7 +17,7 @@ export function createLibrary(dataDir: string) {
   const thumbOf = (id: string) => path.join(dir, `${id}.thumb`);
 
   function fileOf(id: string): string {
-    if (!NAME.test(id)) throw new Error("등록한 월페이퍼를 골라 주세요");
+    if (!NAME.test(id)) throw failure("pickWallpaper");
     return path.join(dir, id);
   }
 
@@ -42,7 +43,7 @@ export function createLibrary(dataDir: string) {
     async add(input: Uint8Array): Promise<{ id: string; added: boolean }> {
       const bytes = Buffer.from(input);
       const format = formatOf(bytes);
-      if (format !== "jpeg" && format !== "png") throw new Error("JPEG와 PNG만 등록할 수 있습니다");
+      if (format !== "jpeg" && format !== "png") throw failure("addFormat");
       const thumb = jpeg.encode(shrink(decodeImage(bytes), THUMB_SIZE), 80).data;
       const id = `${imageId(bytes)}.${format === "png" ? "png" : "jpg"}`;
       await mkdir(dir, { recursive: true });

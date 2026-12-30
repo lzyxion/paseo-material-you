@@ -1,3 +1,4 @@
+import { failure } from "../shared/errors";
 import { Platform } from "react-native";
 import type { Colors, Look, Roles } from "../shared/contracts";
 import { chatCss } from "./chat-css";
@@ -119,7 +120,7 @@ async function readPicked(file: PickedFile): Promise<Uint8Array> {
   if (jpeg || png) return bytes;
   const globals = web as unknown as PickerGlobals;
   const bitmap = await globals.createImageBitmap(file).catch(() => {
-    throw new Error("열 수 없는 이미지입니다");
+    throw failure("cannotOpen");
   });
   const canvas = globals.document.createElement("canvas");
   canvas.width = bitmap.width;
@@ -129,7 +130,7 @@ async function readPicked(file: PickedFile): Promise<Uint8Array> {
   const blob = await new Promise<PickedFile | null>((done) =>
     canvas.toBlob(done, "image/jpeg", 0.95),
   );
-  if (!blob) throw new Error("이미지를 바꾸지 못했습니다");
+  if (!blob) throw failure("cannotConvert");
   return new Uint8Array(await blob.arrayBuffer());
 }
 

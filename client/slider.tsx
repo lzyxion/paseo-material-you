@@ -2,6 +2,7 @@ import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { SettingsRow } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState } from "react";
 import { type GestureResponderEvent, Pressable, Text, View } from "react-native";
+import { useMessages } from "./messages";
 
 // Material 3 슬라이더. 굵은 막대와 세로 손잡이로 그리고, 끄는 동안 값을 미리 알린다.
 
@@ -47,6 +48,7 @@ interface KeyPress {
 }
 
 export function SettingsSlider(props: Props) {
+  const { t } = useMessages();
   const { theme, colors, label, hint, min, max, unit, value, auto, onPreview, onCommit } = props;
   const [draft, setDraft] = useState<number | null>(null);
   const [width, setWidth] = useState(0);
@@ -134,7 +136,7 @@ export function SettingsSlider(props: Props) {
           aria-valuemin={min}
           aria-valuemax={max}
           aria-valuenow={shown}
-          aria-valuetext={`${isAuto ? "자동, " : ""}${shown}${unit}`}
+          aria-valuetext={isAuto ? t("autoValue", { value: `${shown}${unit}` }) : `${shown}${unit}`}
           accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
           onAccessibilityAction={({ nativeEvent }) => nudge(nativeEvent.actionName === "increment" ? 1 : -1)}
           {...({ tabIndex: 0, onKeyDown } as object)}
@@ -199,7 +201,7 @@ export function SettingsSlider(props: Props) {
         </Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${label} 자동`}
+          accessibilityLabel={t("autoFor", { name: label })}
           accessibilityState={{ selected: isAuto }}
           onPress={() => {
             setDraft(null);
@@ -216,7 +218,7 @@ export function SettingsSlider(props: Props) {
           }}
         >
           <Text style={{ fontSize: theme.fontSize?.sm ?? 12, color: isAuto ? colors.onTrack : theme.colors.foregroundMuted }}>
-            자동
+            {t("auto")}
           </Text>
         </Pressable>
       </View>

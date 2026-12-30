@@ -1,3 +1,4 @@
+import { failure } from "./shared/errors";
 import { unwatchFile, watchFile } from "node:fs";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import type { Image } from "./server/image";
@@ -63,7 +64,7 @@ export default async function contribute(server: PluginServerContext) {
       let next: State;
       try {
         const current = await settings.read();
-        if (current.status !== "ready") throw new Error("저장된 설정을 읽지 못했습니다");
+        if (current.status !== "ready") throw failure("settingsUnreadable");
         const prefs = { ...current.values, libraryId: rotation.currentId(current.values) };
         const built = await buildLook(prefs, library.fileOf, (file) => files.add(file));
         image = built.image;
@@ -106,7 +107,7 @@ export default async function contribute(server: PluginServerContext) {
     };
   });
   server.handle(wallpaperRpc, async ({ id }) => {
-    if (!image || image.id !== id) throw new Error("배경 사진이 바뀌었습니다");
+    if (!image || image.id !== id) throw failure("wallpaperChanged");
     return image.bytes;
   });
   server.handle(listWallpapersRpc, async () => ({ items: await library.list() }));
@@ -124,7 +125,7 @@ export default async function contribute(server: PluginServerContext) {
     const current = await settings.read();
     const used = current.status === "ready" && current.values.source === "library";
     if (used && rotation.currentId(current.values) === id) {
-      throw new Error("쓰고 있는 월페이퍼는 지울 수 없습니다");
+      throw failure("wallpaperInUse");
     }
     await library.remove(id);
     return {};

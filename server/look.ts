@@ -1,3 +1,4 @@
+import { failure } from "../shared/errors";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { z } from "zod";
@@ -27,8 +28,8 @@ export async function buildLook(
   let target: string | null = null;
   if (!unset) {
     target = prefs.source === "library" ? libraryFile(prefs.libraryId) : prefs.path.trim();
-    if (!target) throw new Error("설정에서 파일 경로를 정해 주세요");
-    if (!path.isAbsolute(target)) throw new Error("파일 경로는 절대 경로여야 합니다");
+    if (!target) throw failure("pathMissing");
+    if (!path.isAbsolute(target)) throw failure("pathRelative");
     onFile(target);
   }
 
@@ -45,7 +46,7 @@ export async function buildLook(
   let source: number;
   if (seed) source = sourceFromHex(seed);
   else if (image) source = sourceFromImage(image);
-  else throw new Error("색을 뽑을 이미지나 원본 색이 없습니다");
+  else throw failure("noColorSource");
 
   const light = colorsFromSource(source, false);
   const dark = colorsFromSource(source, true);

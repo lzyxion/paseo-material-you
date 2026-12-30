@@ -1,3 +1,4 @@
+import { failure } from "../shared/errors";
 import {
   Blend,
   Hct,
@@ -48,7 +49,7 @@ export function samplePixels({ width, height, data }: Pixels): number[] {
 
 export function sourceFromPixels(pixels: Pixels): number {
   const samples = samplePixels(pixels);
-  if (samples.length === 0) throw new Error("이미지에 불투명한 픽셀이 없습니다");
+  if (samples.length === 0) throw failure("transparentImage");
   return Score.score(QuantizerCelebi.quantize(samples, MAX_SAMPLE))[0];
 }
 

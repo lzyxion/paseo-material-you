@@ -1,3 +1,4 @@
+import { failure } from "../shared/errors";
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import jpeg from "jpeg-js";
@@ -27,9 +28,9 @@ export function formatOf(bytes: Uint8Array): Format | null {
 /** 이미지로 확인된 파일만 돌려준다. */
 export async function readImage(file: string): Promise<Image> {
   const { size } = await stat(file);
-  if (size > MAX_BYTES) throw new Error("이미지가 50MB보다 큽니다");
+  if (size > MAX_BYTES) throw failure("imageTooLarge");
   const bytes = await readFile(file);
-  if (!formatOf(bytes)) throw new Error("지원하는 이미지 파일이 아닙니다");
+  if (!formatOf(bytes)) throw failure("notAnImage");
   return { id: imageId(bytes), bytes };
 }
 
@@ -43,7 +44,7 @@ export function decodeImage(bytes: Buffer): Pixels {
     return jpeg.decode(bytes, { useTArray: true, maxMemoryUsageInMB: 1024, maxResolutionInMP: 120 });
   }
   if (format === "png") return PNG.sync.read(bytes);
-  throw new Error("색 추출은 JPEG와 PNG만 지원합니다");
+  throw failure("decodeFormat");
 }
 
 let cached: { id: string; source: number } | null = null;

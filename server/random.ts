@@ -1,3 +1,4 @@
+import { failure } from "../shared/errors";
 import { formatOf } from "./image";
 import { findImages, parseSource } from "./random-url";
 
@@ -20,25 +21,25 @@ export async function fetchRandomImage(source = ""): Promise<Uint8Array> {
   list.searchParams.set("tags", TAGS);
   const body = await download(list, MAX_LIST_BYTES, LIST_TIMEOUT_MS);
   const url = pickImage(parseList(body));
-  if (!url) throw new Error("조건에 맞는 이미지가 없습니다. 다시 시도해 주세요");
+  if (!url) throw failure("noMatch");
   return download(url, MAX_IMAGE_BYTES, IMAGE_TIMEOUT_MS);
 }
 
 /** 주소가 이미지를 바로 주면 그대로 쓰고, JSON을 주면 그 안의 이미지 주소 중 하나를 받는다. */
 async function fetchFrom(source: string): Promise<Uint8Array> {
   const url = parseSource(source);
-  if (!url) throw new Error("랜덤 이미지 주소가 올바르지 않습니다");
+  if (!url) throw failure("badUrl");
   const body = await download(url, MAX_IMAGE_BYTES, IMAGE_TIMEOUT_MS, "follow");
   if (usable(body)) return body;
   const images = findImages(parseList(body), url);
-  if (images.length === 0) throw new Error("응답에서 이미지 주소를 찾지 못했습니다");
+  if (images.length === 0) throw failure("noImageUrl");
   for (let i = 0; i < TRIES && images.length > 0; i++) {
     const [image] = images.splice(Math.floor(Math.random() * images.length), 1);
     if (!image) break;
     const bytes = await download(image, MAX_IMAGE_BYTES, IMAGE_TIMEOUT_MS, "follow").catch(() => null);
     if (bytes && isUsable(bytes)) return bytes;
   }
-  throw new Error("응답에 적힌 주소에서 JPEG나 PNG를 받지 못했습니다");
+  throw failure("noUsableImage");
 }
 
 function isUsable(bytes: Uint8Array): boolean {
@@ -48,7 +49,7 @@ function isUsable(bytes: Uint8Array): boolean {
 
 /** 등록할 수 있는 이미지인지. 이미지이긴 한데 쓸 수 없는 형식이면 까닭을 알린다. */
 function usable(bytes: Uint8Array): boolean {
-  if (formatOf(bytes) && !isUsable(bytes)) throw new Error("JPEG와 PNG만 받을 수 있습니다");
+  if (formatOf(bytes) && !isUsable(bytes)) throw failure("downloadFormat");
   return isUsable(bytes);
 }
 
@@ -56,7 +57,7 @@ function parseList(body: Uint8Array): unknown {
   try {
     return JSON.parse(Buffer.from(body).toString("utf8"));
   } catch {
-    throw new Error("이미지도 JSON도 아닌 응답입니다");
+    throw failure("badResponse");
   }
 }
 
@@ -101,12 +102,12 @@ async function download(
     let size = 0;
     for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
       size += chunk.byteLength;
-      if (size > max) throw new Error("파일이 너무 큽니다");
+      if (size > max) throw failure("fileTooLarge");
       chunks.push(chunk);
     }
     return Buffer.concat(chunks);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`이미지를 받지 못했습니다 (${reason})`);
+    throw failure("downloadFailed", reason);
   }
 }

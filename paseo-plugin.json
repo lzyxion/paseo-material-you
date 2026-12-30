@@ -2,5 +2,7 @@
   "id": "material-you",
   "name": "Material You",
   "description": "Dynamic color theme from your wallpaper, with a wallpaper backdrop and tiled panes",
-  "requirements": { "paseo": ">=0.23.0" }
+  "media": ["assets/workspace.png", "assets/light.png", "assets/theme.png"],
+  "requirements": { "paseo": ">=0.23.0" },
+  "build": [["npm", "ci", "--omit=dev", "--ignore-scripts"]]
 }

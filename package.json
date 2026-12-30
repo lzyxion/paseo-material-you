@@ -2,6 +2,7 @@
   "name": "paseo-material-you",
   "private": true,
   "version": "0.0.0",
+  "description": "Dynamic color theme from your wallpaper, with a wallpaper backdrop and tiled panes",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",
@@ -12,7 +13,8 @@
     "index.server.tsx",
     "client/",
     "server/",
-    "shared/"
+    "shared/",
+    "assets/"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit"
