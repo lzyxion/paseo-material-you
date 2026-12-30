@@ -3,6 +3,9 @@
   "name": "Material You",
   "description": "Dynamic color theme from your wallpaper, with a wallpaper backdrop and tiled panes",
   "media": ["assets/workspace.png", "assets/light.png", "assets/theme.png"],
+  "translations": {
+    "ko": { "description": "월페이퍼에서 뽑은 색으로 만드는 동적 테마. 배경 사진과 타일 배치를 함께 적용합니다" }
+  },
   "requirements": { "paseo": ">=0.23.0" },
   "build": [["npm", "ci", "--omit=dev", "--ignore-scripts"]]
 }
