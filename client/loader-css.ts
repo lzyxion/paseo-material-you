@@ -18,7 +18,7 @@ const STEPS = (TURN_MS / 1000) * 20;
 const id = (name: string) => `[data-testid="${name}"]`;
 
 /** 색 하나로 칠할 수 있도록, 옅은 고리까지 한 장의 마스크에 투명도로 담는다. */
-function ring(share: number, size: number): string {
+export function ring(share: number, size: number): string {
   const radius = (size - STROKE) / 2;
   const length = 2 * Math.PI * radius;
   const arc = length * share;

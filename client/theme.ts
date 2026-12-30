@@ -1,4 +1,5 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
+import { startWorkspaceStates } from "./workspace-states";
 import { lookSchema, lookStream, wallpaperRpc, type Colors, type Look } from "../shared/contracts";
 import {
   createBackdrop,
@@ -139,6 +140,7 @@ export function startTheme(client: PluginClientContext): () => void {
 
   apply();
   const stopMode = onSystemModeChange(apply);
+  const stopStates = startWorkspaceStates(client);
   const stopStream = client.subscribe(lookStream, {}, (event) => {
     if (event.look) void show(event.look);
   });
@@ -148,6 +150,7 @@ export function startTheme(client: PluginClientContext): () => void {
     endPreview();
     preview = () => {};
     stopStream();
+    stopStates();
     stopMode();
     backdrop.dispose();
     removeTheme();

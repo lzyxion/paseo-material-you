@@ -104,6 +104,10 @@ const RAIL_SHIFT = 4;
 const CHANGING = [
   '[data-testid="sidebar-top-chrome"] [role="button"]:not([data-testid="menu-button"])',
   '[data-testid="sidebar-usage"]',
+  '[data-testid="sidebar-project-list"]',
+  '[data-testid="sidebar-no-project-group"]',
+  '[data-testid^="sidebar-status-group-"]',
+  '[data-testid="plugin-sidebar-view"]',
   '[data-testid="sidebar-footer-bottom-line"] > *',
 ].join(", ");
 
@@ -313,7 +317,7 @@ export function createMotion(railAttribute: string): MotionEngine {
       if (inner) play(inner, [{ opacity: 0 }, { opacity: 1 }], { duration: MOVE_MS, easing: "ease-out" });
       return;
     }
-    // 막대와 펼친 사이드바는 아이콘의 높이가 같다. 가로로 조금 다른 만큼만 미끄러뜨리고, 자리가 바뀌는 것만 서서히 보인다.
+    // 위아래 단추는 막대와 펼친 사이드바에서 높이가 같다. 가로로 조금 다른 만큼만 미끄러뜨리고, 자리가 바뀌는 것만 서서히 보인다.
     const shift = side.rect.w > was ? -RAIL_SHIFT : RAIL_SHIFT;
     if (inner) play(inner, [{ translate: `${shift}px 0` }, { translate: "0 0" }], timing);
     for (const el of Array.from(side.el.querySelectorAll(CHANGING))) {

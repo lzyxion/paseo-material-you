@@ -1,6 +1,8 @@
 import { Platform } from "react-native";
 import { createRailTips, TIP_NAME } from "./rail-tips";
 import { clearTree, headOf, INITIAL, initials, markTree, openSection, type Section, TREE, type TreeElement } from "./rail-tree";
+import { clearStates, markStates } from "./rail-state";
+import { onWorkspaceStates } from "./workspace-states";
 import {
   FLYOUT_ATTRIBUTE,
   FOOTER_PLUGIN,
@@ -35,7 +37,8 @@ interface RailElement {
   innerHTML: string;
 }
 interface RailClick {
-  readonly button: number;
+  /** 자판으로 눌렀으면 0 */
+  readonly detail: number;
   readonly target: RailElement;
   readonly isTrusted: boolean;
   preventDefault(): void;
@@ -46,10 +49,11 @@ type ClickListener = (event: RailClick) => void;
 type KeyListener = (event: { readonly key: string }) => void;
 interface RailGlobals {
   document: {
+    readonly activeElement: (RailElement & { blur(): void }) | null;
     querySelector(selector: string): RailElement | null;
     querySelectorAll(selector: string): ArrayLike<RailElement>;
-    addEventListener(type: "click" | "mousedown", listener: ClickListener, capture: true): void;
-    removeEventListener(type: "click" | "mousedown", listener: ClickListener, capture: true): void;
+    addEventListener(type: "click", listener: ClickListener, capture: true): void;
+    removeEventListener(type: "click", listener: ClickListener, capture: true): void;
     addEventListener(type: "keydown", listener: KeyListener, capture: true): void;
     removeEventListener(type: "keydown", listener: KeyListener, capture: true): void;
     createElement(tag: "button"): RailElement;
@@ -218,6 +222,7 @@ function markInitials(document: RailGlobals["document"]): void {
 }
 
 function clearMarks(document: RailGlobals["document"]): void {
+  clearStates(document);
   const view = document.querySelector(`[${TREE}]`);
   if (view) clearTree(view as unknown as TreeElement);
   for (const more of Array.from(document.querySelectorAll(MORE))) more.remove();
@@ -235,6 +240,11 @@ export function createRail(): Rail {
   /** 닫힌 사이드바를 여는 우리 자신의 누르기 */
   let reopening = false;
 
+  const paintStates = () => {
+    const panel = document.querySelector(PANEL);
+    if (panel) markStates(web as never, panel as unknown as TreeElement);
+  };
+
   /** 지금 펼친 판의 이름 */
   let flyout: string | null = null;
   /** 사이드바 자리가 새로 그려져도 같은 표시를 잇는다. */
@@ -245,6 +255,7 @@ export function createRail(): Rail {
       // 새로 그려진 줄이 줄기 전의 모습으로 비치지 않게 바로 표시한다.
       const view = document.querySelector(`${PANEL} [${TREE}]`);
       if (view) markTree(view as unknown as TreeElement);
+      paintStates();
     }
     for (const slot of Array.from(document.querySelectorAll(SLOT))) {
       if (rail) write(slot, RAIL_ATTRIBUTE, "");
@@ -274,6 +285,7 @@ export function createRail(): Rail {
     markUsage(document);
     markRail(document);
     markInitials(document);
+    paintStates();
   };
   const paint = () => {
     if (enabled) annotate();
@@ -319,7 +331,12 @@ export function createRail(): Rail {
       setFlyout(null);
     }
   };
-  /** 막대에서 묶음의 머리글이나 그 아래 줄을 누르면 바로 열지 않고 묶음의 목록을 옆에 띄운다. */
+  /** 누른 머리글이 초점을 쥔 채 판으로 옮겨 가면 테두리가 남는다. 자판으로 눌렀을 때는 초점을 지킨다. */
+  const dropFocus = ({ detail }: RailClick) => {
+    const { activeElement } = document;
+    if (detail > 0 && activeElement && section?.element.contains(activeElement as unknown as TreeElement)) activeElement.blur();
+  };
+  /** 막대에서 묶음의 머리글을 누르면 접고 펴는 대신 묶음의 목록을 옆에 띄운다. */
   const onSectionClick = (event: RailClick) => {
     const target = event.target as unknown as TreeElement;
     const button = target.closest(ROW);
@@ -338,10 +355,7 @@ export function createRail(): Rail {
       }
       if (copy.contains(target)) {
         take();
-        const list = (root: TreeElement) => Array.from(root.querySelectorAll(ROW));
-        const original = button && list(element)[list(copy).indexOf(button)];
         closeSection();
-        if (original && original !== head) original.click();
         return;
       }
       closeSection();
@@ -353,11 +367,16 @@ export function createRail(): Rail {
       take();
       head.click();
       refold = true;
-      setTimeout(() => showSection(head), 100);
+      setTimeout(() => {
+        showSection(head);
+        dropFocus(event);
+      }, 100);
       return;
     }
     showSection(head);
-    if (section) take();
+    if (!section) return;
+    take();
+    dropFocus(event);
   };
 
   const onClick: ClickListener = (event) => {
@@ -379,19 +398,12 @@ export function createRail(): Rail {
     if (flyout && flyout !== "tree" && !event.target.closest(`${MENU_TOOLS}, ${VIEW}`)) setFlyout(null);
     onSectionClick(event);
   };
-  /** Paseo의 워크스페이스 줄은 단추를 떼기 전에 이미 이동한다. 목록을 띄울 줄이면 이동하지 않게 한다. */
-  const onPress: ClickListener = (event) => {
-    if (!enabled || !narrow || !event.isTrusted || event.button !== 0) return;
-    const row = event.target.closest(`${PANEL} :is(${WORKSPACE}, ${NEW_ROW})`) as unknown as TreeElement | null;
-    if (row && !section?.element.contains(row) && headOf(row)) event.stopPropagation();
-  };
   const onKey: KeyListener = (event) => {
     if (event.key !== "Escape") return;
     if (section) closeSection();
     else if (flyout) setFlyout(null);
   };
   document.addEventListener("click", onClick, true);
-  document.addEventListener("mousedown", onPress, true);
   document.addEventListener("keydown", onKey, true);
 
   const check = () => {
@@ -429,6 +441,9 @@ export function createRail(): Rail {
   };
   const observer = new web.MutationObserver(check);
   const tips = createRailTips();
+  const stopStates = onWorkspaceStates(() => {
+    if (enabled && narrow) paintStates();
+  });
 
   return {
     mark,
@@ -444,9 +459,9 @@ export function createRail(): Rail {
       if (section) closeSection();
       enabled = false;
       observer.disconnect();
+      stopStates();
       tips.dispose();
       document.removeEventListener("click", onClick, true);
-      document.removeEventListener("mousedown", onPress, true);
       document.removeEventListener("keydown", onKey, true);
       paint();
     },

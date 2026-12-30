@@ -126,6 +126,8 @@ export function markTree(view: TreeElement): boolean {
   const kept = new Set<TreeElement>();
   /** 이 묶음에서 가장 바깥 줄의 들여쓰기 */
   let depth: number | null = null;
+  /** 지금 줄이 든, 접고 펼 수 있는 묶음. 그 줄들은 막대에 남기지 않는다. */
+  let under: Item | null = null;
   for (const row of rows) {
     // 대화 줄에는 아래 여백이 있고, 묶음의 머리글에는 없다.
     const head = row.style.marginBottom === "";
@@ -136,8 +138,13 @@ export function markTree(view: TreeElement): boolean {
     let painted = !/^$|transparent|, 0\)$/.test(color);
     if (row.matches(":hover")) painted = painted && color === selectedColor;
     else if (painted && !head) selectedColor = color;
-    if (head || (!folds(row) && indent(row) === depth)) {
-      items.push({ row, head, on: painted && !head });
+    if (!head && under) {
+      put(row, TREE_ITEM, null);
+      if (painted) under.on = true;
+    } else if (head || (!folds(row) && indent(row) === depth)) {
+      const item = { row, head, on: painted && !head };
+      if (head) under = folds(row) ? item : null;
+      items.push(item);
       kept.add(row);
     } else {
       put(row, TREE_ITEM, null);
@@ -321,13 +328,13 @@ export function treeCss(at: (...selectors: string[]) => string, radius: number, 
     `${at(item)} { position: relative; box-sizing: border-box; height: 32px; min-height: 0 !important; margin-left: -3px !important; margin-right: -4px !important; padding: 0 !important; border-radius: ${radius}px !important; overflow: hidden; }`,
     // 상태 표시가 줄 안의 접기 단추일 때도 있다. 막대에서는 어디를 눌러도 그 줄을 누른 것이다.
     `${at(`${item} *`)} { pointer-events: none !important; }`,
-    `${at(`${item} > :not([${TREE_MARK}], [${TREE_PATH}])`)} { display: none !important; }`,
+    `${at(`${item} > :not([${TREE_MARK}], [${TREE_PATH}], [data-my-state])`)} { display: none !important; }`,
     `${at(`${item} [${TREE_PATH}]`)} { position: static !important; visibility: hidden; }`,
     `${at(`${item} [${TREE_MARK}]`)} { ${middle} visibility: visible; }`,
     `${at(`${item} [${TREE_MARK}="dot"]`)} { left: calc(50% + 10px); top: calc(50% - 7px); }`,
     `${at(`[${TREE}] [${TREE_ITEM}="head"]:not(:has(> [${TREE_MARK}]))::before`)} { content: ""; ${middle} width: 16px; height: 16px; background: var(--colors-foreground-muted); -webkit-mask: ${FOLDER} center / contain no-repeat; mask: ${FOLDER} center / contain no-repeat; }`,
     `${at(`${row}[${INITIAL}]:not(:has([${TREE_MARK}="state"]))::before`)} { content: attr(${INITIAL}); ${middle} font: 500 12px/20px var(--fontFamily-ui, system-ui); color: var(--colors-foreground-muted); }`,
-    `${at(`${row}[${TREE_ON}]`)} { opacity: 1 !important; background-color: var(--md-secondary-container) !important; }`,
+    `${at(`${item}[${TREE_ON}]`)} { opacity: 1 !important; background-color: var(--md-secondary-container) !important; }`,
     `${at(`${row}[${TREE_ON}]::before`)} { color: var(--colors-foreground) !important; }`,
   ];
 }

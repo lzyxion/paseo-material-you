@@ -1,6 +1,7 @@
 import { LEVEL2, SHAPE } from "./material-css";
 import { popIn } from "./motion";
-import { INITIAL, TREE, TREE_OPEN, treeCss } from "./rail-tree";
+import { HERE, stateCss } from "./rail-state";
+import { INITIAL, TREE, TREE_ITEM, TREE_OPEN, treeCss } from "./rail-tree";
 
 // 펼친 사이드바는 Paseo의 원래 배치를 그대로 둔다. 막대는 맨 위 단추만 세로로 쌓고, 그 아래의 목록과 바닥글은
 // 원래 높이를 지켜 접고 펼 때 아이콘이 위아래로 움직이지 않게 한다.
@@ -23,6 +24,8 @@ export const VIEW = '[data-testid="plugin-sidebar-view"]';
 export const PROJECT =
   ':is([data-testid^="sidebar-project-row-"], [data-testid="sidebar-no-project-group-header"], [data-testid^="sidebar-status-group-"]:not([data-testid*="-rows-"], [data-testid*="-show-more-"]))';
 export const WORKSPACE = '[data-testid^="sidebar-workspace-row-"]';
+/** 머리글 없이 놓인 줄. 고정한 것과, 묶지 않기로 한 목록의 줄이다. */
+export const LOOSE = `:is([data-testid="sidebar-pinned-section"], [data-testid="sidebar-status-group-rows-all"]) ${WORKSPACE}`;
 /** 워크스페이스가 없는 프로젝트에 대신 놓이는 "새 워크스페이스" 줄 */
 export const NEW_ROW = '[data-testid^="sidebar-project-new-workspace-row-"]';
 /** 막대에서 사용량을 아래쪽 단추에서 띄우는 거리 */
@@ -117,9 +120,16 @@ export function railCss(on: string): string {
     `${small(PROJECT, WORKSPACE)} { overflow: hidden; margin-left: -3px !important; margin-right: -4px !important; padding-left: 7px !important; border-radius: ${SHAPE.large}px; }`,
     `${small(`${PROJECT} > div`, `${WORKSPACE} > div`)} { flex: none !important; width: 240px !important; }`,
 
-    // 워크스페이스가 없는 프로젝트에는 "새 워크스페이스" 줄의 더하기만 남긴다.
-    `${small(NEW_ROW)} { margin-left: -3px !important; margin-right: -4px !important; padding: 0 !important; justify-content: center; border-radius: ${SHAPE.large}px; }`,
-    `${small(`${NEW_ROW} > div:not(:has(svg))`)} { display: none !important; }`,
+    // 막대에는 묶음의 아이콘만 남긴다. 그 아래 줄은 아이콘을 누르면 오른쪽에 뜬다.
+    `${small(
+      starts("sidebar-workspace-list-"),
+      `${WORKSPACE}:not(${LOOSE})`,
+      NEW_ROW,
+      '[data-testid*="-show-more-"]',
+      `:is(${PROJECT}, ${LOOSE}) ${id("project-status-badge")}`,
+    )} { display: none !important; }`,
+    `${small(`:is(${PROJECT}, [${TREE_ITEM}])[${HERE}]`)} { background-color: var(--md-secondary-container) !important; }`,
+    ...stateCss(at),
 
     // 고정 묶음의 머리글은 글자뿐이라 자리만 남긴다.
     `${at(starts("sidebar-pinned-section-header"))} { visibility: hidden; }`,
