@@ -13,7 +13,7 @@ export interface Image {
 
 type Format = "jpeg" | "png" | "webp" | "gif" | "bmp";
 
-/** 확장자는 믿지 않는다. Windows의 바탕화면 사본에는 확장자가 없다. */
+/** 확장자는 믿지 않고 내용으로 가린다. */
 export function formatOf(bytes: Uint8Array): Format | null {
   const head = Buffer.from(bytes.subarray(0, 12)).toString("latin1");
   if (head.startsWith("\xff\xd8\xff")) return "jpeg";

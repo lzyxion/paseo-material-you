@@ -14,7 +14,6 @@ import { SettingsSlider } from "./slider";
 import { Wallpapers } from "./wallpapers";
 
 const SOURCES = [
-  { label: "Windows 바탕화면", value: "windows" },
   { label: "등록한 월페이퍼", value: "library" },
   { label: "이미지 파일 경로", value: "image" },
   { label: "테마 파일 (TOML)", value: "file" },
@@ -121,7 +120,7 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
         <SettingsCard>
           <SettingsSelect
             label="색 원본"
-            hint="뽑은 색은 모양 설정의 Material You 테마에 들어갑니다"
+            hint="뽑은 색은 모양 설정의 Material You 테마에 들어갑니다. 등록한 월페이퍼가 없으면 기본 색을 씁니다"
             error={error ?? undefined}
             value={values.source}
             options={SOURCES}

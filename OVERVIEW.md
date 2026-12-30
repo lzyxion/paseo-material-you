@@ -6,7 +6,7 @@ Paseo settings open as a centered window over the workspace instead of filling t
 
 ## Setup
 
-Select Material You in Settings > Appearance. Choose the color source in the plugin settings: the Windows desktop wallpaper, an image you add in the settings, a path to a JPEG or PNG file, or a TOML theme file.
+Select Material You in Settings > Appearance. Choose the color source in the plugin settings: an image you add in the settings, a path to a JPEG or PNG file, or a TOML theme file.
 
 ## Limits
 

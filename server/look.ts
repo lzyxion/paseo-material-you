@@ -9,6 +9,8 @@ import { parseThemeFile, type ThemeFile } from "./theme-file";
 export type Preferences = z.infer<(typeof preferences)["schema"]>;
 
 const DEFAULT_OPACITY = 85;
+/** 월페이퍼를 아직 고르지 않았을 때 쓰는 Material의 기본 색 */
+const DEFAULT_SEED = "#6750A4";
 
 export interface Built {
   look: Look;
@@ -21,23 +23,25 @@ export async function buildLook(
   libraryFile: (id: string) => string,
   onFile: (file: string) => void,
 ): Promise<Built> {
-  let target = prefs.path.trim();
-  if (prefs.source === "windows") target = windowsWallpaper();
-  else if (prefs.source === "library") target = libraryFile(prefs.libraryId);
-  if (!target) throw new Error("설정에서 파일 경로를 정해 주세요");
-  if (!path.isAbsolute(target)) throw new Error("파일 경로는 절대 경로여야 합니다");
-  onFile(target);
+  const unset = prefs.source === "library" && !prefs.libraryId;
+  let target: string | null = null;
+  if (!unset) {
+    target = prefs.source === "library" ? libraryFile(prefs.libraryId) : prefs.path.trim();
+    if (!target) throw new Error("설정에서 파일 경로를 정해 주세요");
+    if (!path.isAbsolute(target)) throw new Error("파일 경로는 절대 경로여야 합니다");
+    onFile(target);
+  }
 
   let theme: ThemeFile | null = null;
-  let imagePath: string | null = target;
-  if (prefs.source === "file") {
+  let imagePath = target;
+  if (prefs.source === "file" && target) {
     theme = parseThemeFile(await readFile(target, "utf8"), target);
     imagePath = theme.image;
     if (imagePath) onFile(imagePath);
   }
 
   const image = imagePath ? await readImage(imagePath) : null;
-  const seed = theme?.source ?? (image ? undefined : theme?.accent);
+  const seed = unset ? DEFAULT_SEED : (theme?.source ?? (image ? undefined : theme?.accent));
   let source: number;
   if (seed) source = sourceFromHex(seed);
   else if (image) source = sourceFromImage(image);
@@ -61,7 +65,7 @@ export async function buildLook(
         dark: rolesFromSource(source, true, dark),
       },
       wallpaper: prefs.wallpaper && image ? image.id : null,
-      libraryId: prefs.source === "library" ? prefs.libraryId : null,
+      libraryId: prefs.source === "library" && !unset ? prefs.libraryId : null,
       tiles: prefs.tiles,
       sidebar: prefs.sidebar,
       rail: prefs.rail,
@@ -79,12 +83,4 @@ function applyOverrides(colors: Colors, theme: ThemeFile): void {
   if (theme.fg) colors.foreground = theme.fg;
   if (theme.border) colors.border = theme.border;
   if (theme.accent) colors.accent = theme.accent;
-}
-
-function windowsWallpaper(): string {
-  const appData = process.env.APPDATA;
-  if (process.platform !== "win32" || !appData) {
-    throw new Error("바탕화면 읽기는 Windows에서만 됩니다. 이미지 파일을 골라 주세요");
-  }
-  return path.join(appData, "Microsoft", "Windows", "Themes", "TranscodedWallpaper");
 }
