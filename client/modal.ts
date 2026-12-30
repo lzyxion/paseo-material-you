@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import { ENTER, LEVEL3, SCRIM, SHAPE } from "./material-css";
 import { BEHIND_PAGE, createModalPages, OPENED, PAGE, PAST, pagesBaseCss, pagesCss, ROOMY } from "./modal-pages";
-import { BACKDROP, createModalWindows, WINDOW, windowsBaseCss, windowsCss } from "./modal-windows";
+import { BACKDROP, createModalWindows, WINDOW, windowsCss } from "./modal-windows";
 
 // Paseo는 설정을 열 때 작업 화면을 없애지 않고 숨겨 둔다. 그 화면을 다시 보이게 하고 설정을 가운데 창으로 줄인다.
 // 여닫는 순간 전체화면이 비치지 않도록, 열렸는지는 CSS가 화면 구조로 직접 알아낸다.
@@ -67,6 +67,7 @@ const SETTINGS = '[data-testid="settings-sidebar"]';
 /** 사이드바에서 연 플러그인의 화면. 설정과 달리 사이드바는 그대로 있고 작업 영역만 숨는다. */
 const SURFACE = '[data-testid="plugin-surface-body"]';
 const SHOWN = `div:not([style*="display: none"])`;
+const HEADER_PAD = 12;
 const CLOSE = '[data-testid="settings-back-to-workspace"], [data-testid="plugin-surface-close"]';
 /** 설정이나 플러그인 화면 바로 뒤에 숨겨진 화면. 세부 설정은 설정 위에 쌓이므로 그때 숨은 설정 화면은 뺀다. */
 const BEHIND = `${SHELL} :is(${[SETTINGS, SURFACE].map((screen) => `${HIDDEN}:not([${PAST}], [${WINDOW}]):not(:has(${SETTINGS})):has(+ ${SHOWN} ${screen})`).join(", ")}, [${BEHIND_PAGE}], [${BACKDROP}])`;
@@ -115,13 +116,16 @@ export function modalCss(on: string): string {
     `${surface}, ${surface} > * { background-color: var(--colors-surface0) !important; }`,
     `${surface} > ${SURFACE} { margin: 0 !important; border-radius: 0 !important; }`,
     `${surface} > [data-testid="composer-dock-header"] { padding: 10px 10px 0 !important; }`,
+    // 닫을 때는 이 단추를 대신 누른다. 바깥 누르기와 Esc로 닫으므로 보일 필요는 없다.
+    `${surface} [data-testid="plugin-surface-close"] { display: none !important; }`,
+    // 데스크톱 앱은 머리글에 최소화와 닫기 단추의 자리를 비워 둔다. 창 안에서는 필요 없다.
+    `${on} ${MODAL} [data-testid="screen-header-row"] { padding-left: ${HEADER_PAD}px !important; padding-right: ${HEADER_PAD}px !important; }`,
     pagesCss(on),
     windowsCss(on),
   ];
   // 좁거나 낮은 창에서는 설정이 답답해지므로 원래대로 화면을 다 쓴다.
   // 폭은 잰 요소만 쓴다. 자식에게 물려주면 폭이 바뀔 때마다 대화 전체를 다시 계산한다.
   return `${pagesBaseCss}
-    ${windowsBaseCss}
     @property --my-live-width { syntax: "<length>"; inherits: false; initial-value: 0px; }
     @keyframes material-you-modal { from { opacity: 0; transform: translateY(24px) scale(0.96); } }
     @media ${ROOMY} { ${rules.join("\n")} }`;
@@ -219,10 +223,8 @@ export function createSettingsModal(): SettingsModal {
     watchFreezes();
     if (!enabled) return;
     const behind = document.querySelector(BEHIND);
-    if (
-      windows.press(event.target as never) ||
-      pages.press(event.target as never, (document.querySelector(SETTINGS) ? behind : null) as never)
-    ) {
+    windows.press(event.target as never);
+    if (pages.press(event.target as never, (document.querySelector(SETTINGS) ? behind : null) as never)) {
       event.preventDefault();
       event.stopPropagation();
     } else if (behind && event.target.matches?.(BEHIND) && !pages.close() && !windows.close()) {

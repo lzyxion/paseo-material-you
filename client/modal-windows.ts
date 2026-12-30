@@ -8,10 +8,6 @@ interface El {
   readonly children: ArrayLike<El>;
   readonly parentElement: El | null;
   readonly style: { display: string };
-  innerHTML: string;
-  type?: string;
-  append(node: El): void;
-  remove(): void;
   closest(selector: string): El | null;
   matches(selector: string): boolean;
   querySelector(selector: string): El | null;
@@ -22,7 +18,6 @@ interface El {
 interface Globals {
   document: {
     documentElement: El;
-    createElement(tag: string): El;
     querySelector(selector: string): El | null;
     querySelectorAll(selector: string): ArrayLike<El>;
   };
@@ -41,7 +36,6 @@ const web = Platform.OS === "web" ? (globalThis as unknown as Globals) : null;
 export const WINDOW = "data-my-window";
 /** 그 뒤에 비치는 작업 화면 */
 export const BACKDROP = "data-my-backdrop";
-export const CLOSE_BUTTON = "data-my-close";
 /** 닫느라 지난 화면을 거슬러 가는 동안 */
 const CLOSING = "data-my-closing";
 
@@ -61,27 +55,18 @@ const WAIT_MS = 1500;
 const BACK_MS = 400;
 const MAX_BACK = 12;
 
-const X = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
-
-export const windowsBaseCss = `[${CLOSE_BUTTON}] { display: none; }`;
-
 export function windowsCss(on: string): string {
   const header = `${on} [${WINDOW}] [data-testid="composer-dock-header"]`;
-  const button = `${on} [${WINDOW}] > [${CLOSE_BUTTON}]`;
   return [
-    `${header} { padding: 10px 44px 0 10px !important; background-color: transparent !important; }`,
+    `${header} { padding: 10px 10px 0 !important; background-color: transparent !important; }`,
     `${header} [data-testid="screen-header-row"] { border-bottom-color: transparent; }`,
-    `${button} { all: unset; -webkit-app-region: no-drag; position: absolute; top: 14px; right: 16px; z-index: 1; width: 28px; height: 28px; border-radius: 14px;
-      display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--colors-foreground); }`,
-    `${button}:hover { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }`,
-    `${button}:focus-visible { outline: 2px solid var(--colors-accent); }`,
     `${on}[${CLOSING}] [${WINDOW}] { visibility: hidden; }`,
   ].join("\n");
 }
 
 export interface ModalWindows {
-  /** 누르기 직전에 부른다. 직접 처리했으면 true */
-  press(target: El): boolean;
+  /** 누르기 직전에 부른다. */
+  press(target: El): void;
   /** 창이 떠 있으면 닫고 true */
   close(): boolean;
   check(): void;
@@ -89,7 +74,7 @@ export interface ModalWindows {
 }
 
 export function createModalWindows(): ModalWindows {
-  if (!web) return { press: () => false, close: () => false, check() {}, dispose() {} };
+  if (!web) return { press() {}, close: () => false, check() {}, dispose() {} };
   const { document } = web;
   const root = document.documentElement;
   let stack: El | null = null;
@@ -103,15 +88,6 @@ export function createModalWindows(): ModalWindows {
     if (node.hasAttribute(name) === wanted) return;
     if (wanted) node.setAttribute(name, "");
     else node.removeAttribute(name);
-  };
-  const addClose = (screen: El) => {
-    if (screen.querySelector(`[${CLOSE_BUTTON}]`)) return;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.setAttribute(CLOSE_BUTTON, "");
-    button.setAttribute("aria-label", "닫기");
-    button.innerHTML = X;
-    screen.append(button);
   };
 
   function settle() {
@@ -134,7 +110,6 @@ export function createModalWindows(): ModalWindows {
       put(top, WINDOW, false);
     } else if (Date.now() < expectUntil || ROUTE.test(web!.location.pathname) || top.querySelector(KNOWN)) {
       put(top, WINDOW, true);
-      addClose(top);
     }
     // 창 위에 설정을 열어도 뒤에는 작업 화면이 비쳐야 한다.
     const open = top.hasAttribute(WINDOW) || (settings && all.some((screen) => screen.hasAttribute(WINDOW)));
@@ -188,12 +163,10 @@ export function createModalWindows(): ModalWindows {
 
   return {
     press(target) {
-      if (target.closest(`[${CLOSE_BUTTON}]`)) return close();
       if (target.closest(OPENERS)) expectUntil = Date.now() + WAIT_MS;
       const idle = watchUntil === 0;
       watchUntil = Date.now() + WAIT_MS;
       if (idle) web.requestAnimationFrame(follow);
-      return false;
     },
     close,
     check: settle,
@@ -205,7 +178,6 @@ export function createModalWindows(): ModalWindows {
       for (const name of [WINDOW, BACKDROP]) {
         for (const node of Array.from(document.querySelectorAll(`[${name}]`))) node.removeAttribute(name);
       }
-      for (const button of Array.from(document.querySelectorAll(`[${CLOSE_BUTTON}]`))) button.remove();
     },
   };
 }
