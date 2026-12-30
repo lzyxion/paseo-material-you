@@ -16,6 +16,8 @@ export const preferences = defineSettings({
     /** 월페이퍼를 저절로 바꾸는 간격(분). null이면 바꾸지 않는다 */
     rotateMinutes: z.number().int().min(1).nullable().default(null),
     rotateFrom: z.enum(["library", "random"]).default("library"),
+    /** 랜덤 이미지를 받을 주소. 비어 있으면 기본 서비스를 쓴다 */
+    randomUrl: z.string().max(2000).default(""),
     mode: z.enum(["auto", "light", "dark"]).default("auto"),
     wallpaper: z.boolean().default(true),
     tiles: z.boolean().default(true),

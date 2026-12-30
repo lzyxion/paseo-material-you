@@ -1,8 +1,8 @@
 import { useRpc, type PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { SettingsAction, SettingsCard, SettingsSection } from "@getpaseo/plugin/client/ui";
+import { Icon, SettingsAction, SettingsCard, SettingsSection } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, type ReactNode } from "react";
-import { Image, Pressable, Text, View } from "react-native";
+import { Image, Pressable, View } from "react-native";
 import {
   addWallpaperRpc,
   listWallpapersRpc,
@@ -61,6 +61,18 @@ export function useWallpapers(selected: string | null, onSelect: (id: string) =>
 }
 export type Library = ReturnType<typeof useWallpapers>;
 
+/** 미리보기 귀퉁이의 표시 */
+const mark = {
+  position: "absolute",
+  top: 8,
+  right: 8,
+  width: 26,
+  height: 26,
+  borderRadius: 13,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
+
 /** 미리보기 목록. 누르면 바로 적용한다. */
 export function WallpaperGrid({
   theme: { colors },
@@ -77,7 +89,7 @@ export function WallpaperGrid({
       {all.map(({ id, thumb }, index) => {
         const active = id === selected;
         return (
-          <View key={id} style={{ width: 148, gap: 4 }}>
+          <View key={id} style={{ width: 148 }}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`월페이퍼 ${index + 1} 적용`}
@@ -101,21 +113,22 @@ export function WallpaperGrid({
               ) : null}
             </Pressable>
             {active ? (
-              <Text style={{ color: colors.foreground, fontSize: 12, textAlign: "center" }}>
-                사용 중
-              </Text>
+              <View
+                accessibilityRole="image"
+                accessibilityLabel="사용 중"
+                style={{ ...mark, backgroundColor: colors.accent, pointerEvents: "none" }}
+              >
+                <Icon name="Check" size={14} color={colors.surface0} />
+              </View>
             ) : (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`월페이퍼 ${index + 1} 지우기`}
                 disabled={removing}
                 onPress={() => remove(id)}
+                style={{ ...mark, backgroundColor: "rgba(0, 0, 0, 0.6)" }}
               >
-                <Text
-                  style={{ color: colors.foregroundMuted, fontSize: 12, textAlign: "center" }}
-                >
-                  지우기
-                </Text>
+                <Icon name="Trash2" size={14} color="#ffffff" />
               </Pressable>
             )}
           </View>
@@ -130,11 +143,13 @@ interface Props {
   /** 지금 쓰는 월페이퍼. 다른 색 원본을 쓰면 null */
   selected: string | null;
   onSelect(id: string): void;
+  /** 랜덤 이미지를 받을 주소. 비어 있으면 기본 서비스 */
+  randomFrom: string;
   /** 목록 위에 이어 붙일 설정 줄 */
   children?: ReactNode;
 }
 
-export function Wallpapers({ theme, selected, onSelect, children }: Props) {
+export function Wallpapers({ theme, selected, onSelect, randomFrom, children }: Props) {
   const library = useWallpapers(selected, onSelect);
 
   return (
@@ -154,7 +169,11 @@ export function Wallpapers({ theme, selected, onSelect, children }: Props) {
         />
         <SettingsAction
           label="랜덤 월페이퍼"
-          hint="konachan.net에서 전체 이용가 이미지를 한 장 받아 등록하고 바로 적용합니다"
+          hint={
+            randomFrom
+              ? "아래에 적은 주소에서 이미지를 한 장 받아 등록하고 바로 적용합니다"
+              : "konachan.net에서 전체 이용가 이미지를 한 장 받아 등록하고 바로 적용합니다"
+          }
           error={library.drawError}
           actionLabel={library.drawing ? "받는 중" : "랜덤 받기"}
           disabled={library.busy}

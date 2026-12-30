@@ -44,6 +44,7 @@ const ROTATE_FROM = [
 export function AppearanceSettings({ theme }: PluginSurfaceProps) {
   const settings = useAppearance(theme);
   const [draftPath, setDraftPath] = useState<string | null>(null);
+  const [draftUrl, setDraftUrl] = useState<string | null>(null);
 
   if (settings.status === "loading") {
     return <Text style={{ color: theme.colors.foregroundMuted }}>불러오는 중</Text>;
@@ -62,6 +63,8 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
   }
   const { values, save, slider, error } = settings;
   const rotating = values.source === "library" && values.rotateMinutes !== null;
+  const nextUrl = (draftUrl ?? values.randomUrl).trim();
+  const badUrl = nextUrl !== "" && !/^https?:\/\/[^\s/@]+(\/\S*|\?\S*)?$/i.test(nextUrl);
   const usesPath = values.source === "image" || values.source === "file";
 
   return (
@@ -70,7 +73,23 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
         theme={theme}
         selected={settings.wallpaperId}
         onSelect={settings.pickWallpaper}
+        randomFrom={values.randomUrl}
       >
+        <SettingsInput
+          label="랜덤 이미지 주소"
+          hint="이미지나, 이미지 주소가 든 JSON을 주는 주소를 적습니다. 비우면 konachan.net을 씁니다"
+          error={badUrl ? "http:// 나 https:// 로 시작하는 주소를 적어 주세요" : undefined}
+          placeholder="https://picsum.photos/2560/1440"
+          initialValue={values.randomUrl}
+          onChangeText={setDraftUrl}
+        />
+        <SettingsAction
+          label="주소 적용"
+          hint="랜덤 받기와 자동으로 바꾸기에 함께 쓰입니다"
+          actionLabel="저장"
+          disabled={badUrl || nextUrl === values.randomUrl}
+          onPress={() => save({ randomUrl: nextUrl })}
+        />
         <SettingsSelect
           label="자동으로 바꾸기"
           hint="켜면 색 원본이 등록한 월페이퍼로 바뀝니다"

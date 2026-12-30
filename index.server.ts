@@ -115,7 +115,9 @@ export default async function contribute(server: PluginServerContext) {
     return { id };
   });
   server.handle(randomWallpaperRpc, async () => {
-    const { id } = await library.add(await fetchRandomImage());
+    const current = await settings.read();
+    const source = current.status === "ready" ? current.values.randomUrl : "";
+    const { id } = await library.add(await fetchRandomImage(source));
     return { id };
   });
   server.handle(removeWallpaperRpc, async ({ id }) => {

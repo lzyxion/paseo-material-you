@@ -36,7 +36,7 @@ export async function createRotation(dataDir: string, library: Library) {
   }
 
   async function next(prefs: Preferences): Promise<{ id: string; added: boolean } | null> {
-    if (prefs.rotateFrom === "random") return library.add(await fetchRandomImage());
+    if (prefs.rotateFrom === "random") return library.add(await fetchRandomImage(prefs.randomUrl));
     const ids = await library.ids();
     const id = ids[(ids.indexOf(currentId(prefs)) + 1) % ids.length];
     return id && id !== currentId(prefs) ? { id, added: false } : null;
