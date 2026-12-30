@@ -55,6 +55,9 @@ export const revealCss = `
   ${on("-old(root)")} {
     mask-image: radial-gradient(circle closest-side, #000 calc(100% - 1px), transparent 100%), linear-gradient(#000, #000);
     mask-repeat: no-repeat; mask-composite: exclude; mask-size: 0 0, 100% 100%; mask-position: 0 0, 0 0;
+  }
+  ${on("-new(root)")} {
+    mask: radial-gradient(circle closest-side, #000 calc(100% - 1px), transparent 100%) 0 0 / 0 0 no-repeat;
   }`;
 
 export interface Revealer {
@@ -89,20 +92,25 @@ export function createRevealer(): Revealer {
 
   function spread({ x, y }: { x: number; y: number }) {
     const { innerWidth: width, innerHeight: height } = web!;
-    const radius = Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
+    // 흐린 가장자리 1px이 화면 구석에 걸리지 않게 조금 넘긴다.
+    const radius = Math.hypot(Math.max(x, width - x), Math.max(y, height - y)) + 2;
+    const sizeOf = (r: number) => `${2 * r}px ${2 * r}px`;
+    const cornerOf = (r: number) => `${x - r}px ${y - r}px`;
+    // 끝 값을 붙들지 않으면 전환이 걷히기 직전에 옛 화면이 한 번 비친다.
+    const timing = { duration: DURATION_MS, easing: EASING, fill: "forwards" as const };
+    // clip-path로 자르면 Chromium 152가 화면 배율을 빠뜨려, 배율이 2배인 화면에서 원이 절반 크기로 따로 퍼진다.
     root.animate(
-      { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-      { duration: DURATION_MS, easing: EASING, pseudoElement: "::view-transition-new(root)" },
+      { maskSize: ["0px 0px", sizeOf(radius)], maskPosition: [`${x}px ${y}px`, cornerOf(radius)] },
+      { ...timing, pseudoElement: "::view-transition-new(root)" },
     );
     // 두 원의 가장자리가 맞닿으면 그 줄이 비쳐 보여, 옛 화면을 걷는 원을 조금 작게 한다.
     const inner = Math.max(0, radius - 2);
     root.animate(
       {
-        maskSize: ["0px 0px, 100% 100%", `${2 * inner}px ${2 * inner}px, 100% 100%`],
-        maskPosition: [`${x}px ${y}px, 0px 0px`, `${x - inner}px ${y - inner}px, 0px 0px`],
+        maskSize: ["0px 0px, 100% 100%", `${sizeOf(inner)}, 100% 100%`],
+        maskPosition: [`${x}px ${y}px, 0px 0px`, `${cornerOf(inner)}, 0px 0px`],
       },
-      // 끝 값을 붙들지 않으면 전환이 걷히기 직전에 옛 화면이 한 번 비친다.
-      { duration: DURATION_MS, easing: EASING, fill: "forwards", pseudoElement: "::view-transition-old(root)" },
+      { ...timing, pseudoElement: "::view-transition-old(root)" },
     );
   }
 
