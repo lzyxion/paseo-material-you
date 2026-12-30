@@ -1,9 +1,9 @@
 import { Platform } from "react-native";
 import { createRailTips, TIP_NAME } from "./rail-tips";
+import { clearTree, INITIAL, initials, markTree, openSection, type Section, TREE, TREE_ITEM, type TreeElement } from "./rail-tree";
 import {
   FLYOUT_ATTRIBUTE,
   FOOTER_PLUGIN,
-  INITIAL,
   MORE,
   PLUGIN,
   PROJECT,
@@ -52,6 +52,7 @@ interface RailGlobals {
     removeEventListener(type: "keydown", listener: KeyListener, capture: true): void;
     createElement(tag: "button"): RailElement;
   };
+  readonly innerHeight: number;
   requestAnimationFrame(callback: () => void): number;
   getComputedStyle(node: RailElement): { position: string; display: string };
   localStorage: { getItem(key: string): string | null; setItem(key: string, value: string): void };
@@ -67,6 +68,8 @@ const CHEVRON =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
 const PUZZLE =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></svg>';
+/** 나무 목록을 펼쳤을 때 첫 줄 위에서 검색 칸까지 차지하는 높이 */
+const TREE_HEAD = 90;
 const LIST =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>';
 /** 메뉴를 띄우는 도구. 누른 뒤에도 판을 열어 둔다. */
@@ -176,8 +179,11 @@ function markRail(document: RailGlobals["document"]): void {
   if (chrome) writeStyle(chrome, "--my-nav", `${nav?.offsetHeight ?? 0}px`);
 
   const column = document.querySelector(`${PANEL} div:has(> [data-testid="sidebar-footer"])`);
-  const hasView = document.querySelector(`${PANEL} ${VIEW}`) !== null;
-  keepMore(hasView, document, column, "view", "목록 열기", LIST);
+  // 막대에 그대로 줄여 넣을 수 없는 목록만 옆에 띄운다.
+  const view = document.querySelector(`${PANEL} ${VIEW}`);
+  const fits = view !== null && markTree(view as unknown as TreeElement);
+  if (chrome) writeStyle(chrome, "--my-head", fits ? `${TREE_HEAD}px` : "");
+  keepMore(view !== null && !fits, document, column, "view", "목록 열기", LIST);
 
   const panel = document.querySelector(PANEL);
   const tools = document.querySelector(`${PANEL} ${TOOLS}`);
@@ -200,20 +206,6 @@ function markRail(document: RailGlobals["document"]): void {
   }
 }
 
-/** 이름 순서대로 겹치지 않는 가장 짧은 표시를 준다. 목록의 순서가 바뀌어도 표시는 그대로다. */
-export function initials(names: string[]): Map<string, string> {
-  const given = new Map<string, string>();
-  const used = new Set<string>();
-  for (const name of [...new Set(names)].sort()) {
-    const [first = "", ...rest] = Array.from(name.replace(/[^\p{L}\p{N}]/gu, ""));
-    const head = first.toUpperCase();
-    const label = ["", ...rest].map((next) => head + next).find((option) => !used.has(option)) ?? head;
-    used.add(label);
-    given.set(name, label);
-  }
-  return given;
-}
-
 /** 점만 보이는 워크스페이스에 이름의 첫 글자를 단다. 같은 프로젝트 안에서 겹치면 한 글자를 더 붙인다. */
 function markInitials(document: RailGlobals["document"]): void {
   const groups = new Map<RailElement | null, { status: RailElement; name: string }[]>();
@@ -234,6 +226,8 @@ function markInitials(document: RailGlobals["document"]): void {
 }
 
 function clearMarks(document: RailGlobals["document"]): void {
+  const view = document.querySelector(`[${TREE}]`);
+  if (view) clearTree(view as unknown as TreeElement);
   for (const more of Array.from(document.querySelectorAll(MORE))) more.remove();
   for (const node of Array.from(document.querySelectorAll(`[${TIP_NAME}]`))) node.removeAttribute(TIP_NAME);
   for (const node of Array.from(document.querySelectorAll(`[${INITIAL}]`))) node.removeAttribute(INITIAL);
@@ -254,7 +248,12 @@ export function createRail(): Rail {
   /** 사이드바 자리가 새로 그려져도 같은 표시를 잇는다. */
   const mark = () => {
     const rail = enabled && narrow;
-    if (rail) markInitials(document);
+    if (rail) {
+      markInitials(document);
+      // 새로 그려진 줄이 줄기 전의 모습으로 비치지 않게 바로 표시한다.
+      const view = document.querySelector(`${PANEL} [${TREE}]`);
+      if (view) markTree(view as unknown as TreeElement);
+    }
     for (const slot of Array.from(document.querySelectorAll(SLOT))) {
       if (rail) write(slot, RAIL_ATTRIBUTE, "");
       else slot.removeAttribute(RAIL_ATTRIBUTE);
@@ -279,6 +278,7 @@ export function createRail(): Rail {
   };
   const annotate = () => {
     if (!narrow) return;
+    if (section && !section.element.isConnected) closeSection();
     markUsage(document);
     markRail(document);
     markInitials(document);
@@ -295,10 +295,76 @@ export function createRail(): Rail {
   };
 
   const flip = () => {
+    if (section) closeSection();
     // 처음부터 접혀 있었다면 막대로 시작하고, 열려 있다가 접혔다면 폭을 바꾼다.
     narrow = wasOpen ? !narrow : true;
     localStorage.setItem(STORAGE_KEY, narrow ? "1" : "0");
     paint();
+  };
+
+  /** 오른쪽에 띄운 나무 목록의 묶음과, 닫을 때 다시 접어야 하는지 */
+  let section: Section | null = null;
+  let refold = false;
+  const closeSection = () => {
+    const head = section?.head;
+    section?.close();
+    section = null;
+    if (refold && head?.isConnected && head.getAttribute("aria-expanded") === "true") head.click();
+    refold = false;
+    if (flyout === "tree") setFlyout(null);
+    paint();
+  };
+  const showSection = (head: TreeElement) => {
+    if (!enabled || !narrow || !head.isConnected) return;
+    annotate();
+    // 판이 막대 밖으로 나올 수 있게 먼저 자리를 연다.
+    setFlyout("tree");
+    section = openSection(head, web.innerHeight);
+    if (section) tips.hide();
+    else {
+      // 띄울 줄이 없는 묶음(호스트 등)은 펼치기만 한다.
+      refold = false;
+      setFlyout(null);
+    }
+  };
+  /** 나무 목록에서 누른 것이면 처리하고 true */
+  const onTreeClick = (event: RailClick): boolean => {
+    const target = event.target as unknown as TreeElement;
+    const button = target.closest('[role="button"]');
+    const take = () => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    if (section) {
+      const { element, copy, head } = section;
+      if (element.contains(target)) {
+        if (button === head) {
+          take();
+          closeSection();
+        } else if (button && button.getAttribute("aria-expanded") === null) setTimeout(closeSection, 0);
+        return true;
+      }
+      if (copy.contains(target)) {
+        take();
+        const list = (root: TreeElement) => Array.from(root.querySelectorAll('[role="button"]'));
+        const original = button && list(element)[list(copy).indexOf(button)];
+        closeSection();
+        if (original && original !== head) original.click();
+        return true;
+      }
+      closeSection();
+    }
+    const head = target.closest(`[${TREE}] [${TREE_ITEM}="head"][aria-expanded]`);
+    if (!head) return false;
+    if (head.getAttribute("aria-expanded") === "false") {
+      // 접힌 묶음에는 줄이 없다. 원래 동작으로 펼친 뒤 띄우고, 닫을 때 다시 접는다.
+      refold = true;
+      setTimeout(() => showSection(head), 100);
+      return true;
+    }
+    showSection(head);
+    if (section) take();
+    return true;
   };
 
   const onClick: ClickListener = (event) => {
@@ -317,7 +383,8 @@ export function createRail(): Rail {
     }
     // 작업표시줄처럼 도구를 고르거나 바깥을 누르면 닫는다.
     // 플러그인 화면은 안에서 펼치고 접는 일이 있어 그대로 둔다.
-    if (flyout && !event.target.closest(`${MENU_TOOLS}, ${VIEW}`)) setFlyout(null);
+    if (flyout && flyout !== "tree" && !event.target.closest(`${MENU_TOOLS}, ${VIEW}`)) setFlyout(null);
+    if (onTreeClick(event)) return;
     const group = event.target.closest(`${PANEL} ${PROJECT}`)?.closest('[role="group"]');
     if (!group) return;
     const open = () => {
@@ -334,7 +401,9 @@ export function createRail(): Rail {
     }
   };
   const onKey: KeyListener = (event) => {
-    if (event.key === "Escape" && flyout) setFlyout(null);
+    if (event.key !== "Escape") return;
+    if (section) closeSection();
+    else if (flyout) setFlyout(null);
   };
   document.addEventListener("click", onClick, true);
   document.addEventListener("keydown", onKey, true);
@@ -386,6 +455,7 @@ export function createRail(): Rail {
       check();
     },
     dispose() {
+      if (section) closeSection();
       enabled = false;
       observer.disconnect();
       tips.dispose();

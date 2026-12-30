@@ -1,5 +1,6 @@
 import { LEVEL2, SHAPE } from "./material-css";
 import { popIn } from "./motion";
+import { INITIAL, TREE, treeCss } from "./rail-tree";
 
 // 펼친 사이드바는 Paseo의 원래 배치를 그대로 둔다. 막대는 맨 위 단추만 세로로 쌓고, 그 아래의 목록과 바닥글은
 // 원래 높이를 지켜 접고 펼 때 아이콘이 위아래로 움직이지 않게 한다.
@@ -21,8 +22,6 @@ export const VIEW = '[data-testid="plugin-sidebar-view"]';
 /** 목록을 묶는 머리글. 프로젝트 말고도 프로젝트 없이 만든 것과 상태별 묶음이 같은 모양의 줄을 쓴다. */
 export const PROJECT =
   ':is([data-testid^="sidebar-project-row-"], [data-testid="sidebar-no-project-group-header"], [data-testid^="sidebar-status-group-"]:not([data-testid*="-rows-"], [data-testid*="-show-more-"]))';
-/** 막대에서 점 대신 보일 이름의 첫 글자. rail.ts가 상태 표시에 단다. */
-export const INITIAL = "data-my-initial";
 export const WORKSPACE = '[data-testid^="sidebar-workspace-row-"]';
 
 export const WIDTH = 40;
@@ -65,7 +64,7 @@ export function railCss(on: string): string {
   const panelOpen = `${open} ${list}`;
   const opened = (name: string) =>
     `${slot}[${RAIL_ATTRIBUTE}][${FLYOUT_ATTRIBUTE}="${name}"] ${list}`;
-  const flyout = `box-sizing: border-box; border-radius: ${SHAPE.large}px; background: var(--md-surface-container); box-shadow: ${LEVEL2};`;
+  const flyout = `box-sizing: border-box; -webkit-app-region: no-drag; border-radius: ${SHAPE.large}px; background: var(--md-surface-container); box-shadow: ${LEVEL2};`;
 
   return [
     `${panel}, ${panel} > div { width: ${WIDTH}px !important; min-width: 0 !important; overflow: hidden; }`,
@@ -87,7 +86,7 @@ export function railCss(on: string): string {
 
     // 위쪽 단추를 세로로 쌓는다. 목록은 펼쳤을 때와 같은 높이에서 시작하고, 단추가 그보다 길면 단추 아래로 밀린다.
     // 플러그인 항목이 원래 차지하던 높이(--my-nav)는 rail.ts가 잰다. 창이 낮으면 목록이 남도록 반까지만 띄운다.
-    `${at(top)} { flex: none; height: max(${STACK}px, min(50vh, calc(${WIDE_HEAD}px + var(--my-nav, 0px)))) !important; }`,
+    `${at(top)} { flex: none; height: max(${STACK}px, min(50vh, calc(var(--my-head, ${WIDE_HEAD}px) + var(--my-nav, 0px)))) !important; }`,
     `${at(`${top}:has(${MORE})`)} { min-height: ${STACK + BUTTON}px; }`,
     `${at(`${top} > div`)} { flex-direction: column; height: auto !important; padding: 5px 0 !important; gap: 2px; align-items: center; }`,
     // 설정 창이 떠 있는 동안 Paseo가 접기 단추를 뺀다. 뒤에 비치는 나머지 단추가 밀리지 않게 자리를 남긴다.
@@ -115,8 +114,9 @@ export function railCss(on: string): string {
     `${at(`${status("done")}[${INITIAL}] > *`)} { display: none; }`,
     `${at(`${status("attention")}[${INITIAL}] > *`)} { position: absolute; top: 0; right: -5px; }`,
 
-    // 플러그인이 목록을 통째로 바꾸면 40px에 넣지 않고, 단추를 눌렀을 때 원래 폭의 판으로 띄운다.
-    `${at(VIEW)} { position: fixed !important; left: ${WIDTH + 4}px; top: 44px; bottom: 12px; z-index: 1; visibility: hidden;
+    ...treeCss(at, SHAPE.large, WIDTH + 4, `${flyout} ${popIn}`),
+    // 플러그인이 목록을 통째로 바꿨는데 줄여 넣을 수 없는 모양이면, 단추를 눌렀을 때 원래 폭의 판으로 띄운다.
+    `${at(`${VIEW}:not([${TREE}])`)} { position: fixed !important; left: ${WIDTH + 4}px; top: 44px; bottom: 12px; z-index: 1; visibility: hidden;
       width: 300px !important; height: auto !important; overflow: hidden auto; ${flyout} }`,
     `${opened("view")} ${VIEW} { visibility: visible; ${popIn} }`,
 
@@ -143,7 +143,8 @@ export function railCss(on: string): string {
     // 맨 아래에 설정을, 그 위에 펼침 단추를 둔다. 나머지 도구는 원래 순서대로 펼침 단추 옆에 펼친다.
     `${at(TOOLS)} { flex-direction: column; align-items: center; height: auto !important; padding-top: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }`,
     `${at(`${TOOLS} > div:not([data-testid])`)} { flex: none; margin: 0; }`,
-    `${at(MORE)} { all: unset; box-sizing: border-box; width: ${BUTTON}px; height: ${BUTTON}px; border-radius: ${BUTTON / 2}px; flex: none; cursor: pointer;
+    // 데스크톱 앱은 사이드바 위쪽을 창을 끄는 영역으로 덮는다. 빼 두지 않으면 누르기가 창 끌기로 먹힌다.
+    `${at(MORE)} { all: unset; position: relative; -webkit-app-region: no-drag; box-sizing: border-box; width: ${BUTTON}px; height: ${BUTTON}px; border-radius: ${BUTTON / 2}px; flex: none; cursor: pointer;
       display: flex; align-items: center; justify-content: center; color: var(--colors-foreground-muted); }`,
     `${at(`${TOOLS} ${MORE}`)} { order: -1; }`,
     `${at(`${MORE}:hover`)} { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }`,
