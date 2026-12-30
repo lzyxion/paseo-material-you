@@ -8,12 +8,14 @@ interface Node {
   readonly parentElement: Node | null;
   readonly previousElementSibling: Node | null;
   matches?(selector: string): boolean;
+  closest?(selector: string): Node | null;
   querySelector?(selector: string): Node | null;
   setAttribute(name: string, value: string): void;
   removeAttribute(name: string): void;
 }
 interface Change {
   readonly type: string;
+  readonly target: Node;
   readonly addedNodes: ArrayLike<Node>;
   readonly removedNodes: ArrayLike<Node>;
 }
@@ -29,7 +31,13 @@ const web = Platform.OS === "web" ? (globalThis as unknown as MarkGlobals) : nul
 /** `:has()` 안에 쓰인 것. 이와 상관없는 요소가 들고 나는 것은 지나친다. */
 const RELEVANT = "[data-testid], [data-my-more], [data-prompt-text], input, svg, img";
 /** `:has()` 안에 쓰인 속성. 숨은 화면은 `aria-hidden`과 `style`이 함께 바뀌므로 앞의 것만 본다. */
-const ATTRIBUTES = ["data-testid", "aria-hidden", "data-my-behind"];
+const ATTRIBUTES = ["data-testid", "aria-hidden", "aria-selected", "data-my-behind"];
+
+/**
+ * 글 편집기의 안쪽. 편집기는 여기에 속성만 달려도 내용을 다시 그린다. 그러면 표시를 또 달게 되어,
+ * `/명령` 칩처럼 표시할 것이 생기는 순간 서로 끝없이 되풀이하며 화면이 멈춘다.
+ */
+const EDITOR = '[contenteditable="true"]';
 
 export interface Marks {
   /** 스타일시트의 `:has(조건)`을 표시 속성으로 바꾼다. */
@@ -117,7 +125,7 @@ export function createMarks(onChange: () => void): Marks {
     for (const mark of marks.values()) {
       const nodes = mark.find();
       for (const node of mark.nodes) if (!nodes.has(node)) node.removeAttribute(mark.name);
-      for (const node of nodes) if (!mark.nodes.has(node)) node.setAttribute(mark.name, "");
+      for (const node of nodes) if (!mark.nodes.has(node) && !node.parentElement?.closest?.(EDITOR)) node.setAttribute(mark.name, "");
       mark.nodes = nodes;
     }
     onChange();
@@ -131,9 +139,10 @@ export function createMarks(onChange: () => void): Marks {
   const relevant = (nodes: ArrayLike<Node>) =>
     Array.from(nodes).some((node) => node.matches?.(RELEVANT) || node.querySelector?.(RELEVANT));
   const observer = new web.MutationObserver((changes) => {
-    if (changes.some((change) => change.type === "attributes" || relevant(change.addedNodes) || relevant(change.removedNodes))) {
-      refresh();
-    }
+    const matters = (change: Change) =>
+      !change.target.closest?.(EDITOR) &&
+      (change.type === "attributes" || relevant(change.addedNodes) || relevant(change.removedNodes));
+    if (changes.some(matters)) refresh();
   });
 
   return {
