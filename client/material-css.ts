@@ -14,6 +14,7 @@ export const LEVEL3 = "0 1px 3px rgba(0, 0, 0, 0.3), 0 4px 8px 3px rgba(0, 0, 0,
 /** 설정과 사용량 화면의 카드. touch.ts가 단다. */
 export const CARD_ATTRIBUTE = "data-my-card";
 export const SETTINGS_PANE = ':is([data-testid="settings-detail-pane"], [data-my-page])';
+const PLUGIN_ITEM = '[data-testid^="plugin-sidebar-"][role="button"]';
 export const USAGE_DIALOG = '[data-testid="usage-modal-layer"] [role="dialog"]';
 
 const id = (name: string) => `[data-testid="${name}"]`;
@@ -67,8 +68,13 @@ export function materialCss(on: string, roles: Roles): string {
       --colors-status-dot-running: var(--colors-accent) !important; }`,
     `${at('[aria-selected="true"]')} { --colors-foreground: var(--md-on-secondary-container); --colors-foreground-muted: var(--md-on-secondary-container); }`,
 
+    // 고른 플러그인 항목은 바탕이 단추를 감싼 판에 있다. 고른 워크스페이스 줄과 같은 모양으로 맞춘다.
+    `${at(`:has(> ${PLUGIN_ITEM}[aria-selected="true"])`)} { border-radius: ${SHAPE.large}px !important; background-color: var(--md-secondary-container) !important; }`,
+
     // 모양: 누르는 것은 모두 16px. 28px 줄과 단추는 저절로 알약이 되고, 키가 큰 줄은 둥근 네모로 남는다.
     `${at('[role="button"]', '[role="tab"]', '[role="menuitem"]', '[role="option"]', '[role="checkbox"]')} { border-radius: ${SHAPE.large}px !important; }`,
+    // 플러그인이 밑줄만 그은 탭과 머리글은 아래 모서리를 굴리면 줄이 휜다.
+    `${at(`:is(${id("plugin-surface-body")}, ${id("plugin-panel-safe-area")}) :is([role="button"], [role="tab"])[style*="border-bottom-width"]:not([style*="border-top-width"])`)} { border-bottom-left-radius: 0 !important; border-bottom-right-radius: 0 !important; }`,
     `${at('[role="button"]:focus-visible', '[role="menuitem"]:focus-visible', '[role="switch"]:focus-visible')} { outline: 2px solid var(--colors-accent) !important; outline-offset: -2px; }`,
 
     // 메뉴와 대화창: 테두리 대신 바탕의 밝기로 띄운다.

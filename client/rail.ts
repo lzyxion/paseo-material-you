@@ -3,6 +3,7 @@ import { createRailTips, TIP_NAME } from "./rail-tips";
 import {
   FLYOUT_ATTRIBUTE,
   FOOTER_PLUGIN,
+  INITIAL,
   MORE,
   PLUGIN,
   PROJECT,
@@ -199,9 +200,43 @@ function markRail(document: RailGlobals["document"]): void {
   }
 }
 
+/** 이름 순서대로 겹치지 않는 가장 짧은 표시를 준다. 목록의 순서가 바뀌어도 표시는 그대로다. */
+export function initials(names: string[]): Map<string, string> {
+  const given = new Map<string, string>();
+  const used = new Set<string>();
+  for (const name of [...new Set(names)].sort()) {
+    const [first = "", ...rest] = Array.from(name.replace(/[^\p{L}\p{N}]/gu, ""));
+    const head = first.toUpperCase();
+    const label = ["", ...rest].map((next) => head + next).find((option) => !used.has(option)) ?? head;
+    used.add(label);
+    given.set(name, label);
+  }
+  return given;
+}
+
+/** 점만 보이는 워크스페이스에 이름의 첫 글자를 단다. 같은 프로젝트 안에서 겹치면 한 글자를 더 붙인다. */
+function markInitials(document: RailGlobals["document"]): void {
+  const groups = new Map<RailElement | null, { status: RailElement; name: string }[]>();
+  for (const row of Array.from(document.querySelectorAll(`${PANEL} ${WORKSPACE}`))) {
+    const status = row.querySelector('[data-testid^="workspace-status-indicator-"]');
+    const name = row.querySelector('[data-testid^="sidebar-workspace-title-"]')?.textContent?.trim();
+    if (!status || !name) continue;
+    const group = row.closest('[role="group"]');
+    groups.set(group, [...(groups.get(group) ?? []), { status, name }]);
+  }
+  for (const rows of groups.values()) {
+    const labels = initials(rows.map(({ name }) => name));
+    for (const { status, name } of rows) {
+      const label = labels.get(name);
+      if (label) write(status, INITIAL, label);
+    }
+  }
+}
+
 function clearMarks(document: RailGlobals["document"]): void {
   for (const more of Array.from(document.querySelectorAll(MORE))) more.remove();
   for (const node of Array.from(document.querySelectorAll(`[${TIP_NAME}]`))) node.removeAttribute(TIP_NAME);
+  for (const node of Array.from(document.querySelectorAll(`[${INITIAL}]`))) node.removeAttribute(INITIAL);
 }
 
 export function createRail(): Rail {
@@ -219,6 +254,7 @@ export function createRail(): Rail {
   /** 사이드바 자리가 새로 그려져도 같은 표시를 잇는다. */
   const mark = () => {
     const rail = enabled && narrow;
+    if (rail) markInitials(document);
     for (const slot of Array.from(document.querySelectorAll(SLOT))) {
       if (rail) write(slot, RAIL_ATTRIBUTE, "");
       else slot.removeAttribute(RAIL_ATTRIBUTE);
@@ -245,6 +281,7 @@ export function createRail(): Rail {
     if (!narrow) return;
     markUsage(document);
     markRail(document);
+    markInitials(document);
   };
   const paint = () => {
     if (enabled) annotate();

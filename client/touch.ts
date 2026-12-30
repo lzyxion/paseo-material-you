@@ -36,9 +36,8 @@ const MAX_WIDTH = 900;
 /** 누른 뒤 새 화면이 그려지기를 기다리는 시간 */
 const FOLLOW_MS = 600;
 const CARD_MIN_WIDTH = 300;
-const CARD_CANDIDATES = [SETTINGS_PANE, USAGE_DIALOG]
-  .map((area) => `${area} div:not([${CARD_ATTRIBUTE}], [role], [role="button"] *)`)
-  .join(", ");
+const CARD_AREAS = `${SETTINGS_PANE}, ${USAGE_DIALOG}`;
+const CARD_CANDIDATES = `div:not([${CARD_ATTRIBUTE}], [role])`;
 
 export const touchCss = `@property --my-ripple { syntax: "<length>"; inherits: false; initial-value: 0px; }
   @property --my-ink { syntax: "<percentage>"; inherits: false; initial-value: 0%; }`;
@@ -73,13 +72,23 @@ export function createTouch(): Touch {
     );
   };
 
+  /** 이미 모양을 본 판. 매 프레임 찾으므로 새로 생긴 것만 본다. */
+  let seen = new WeakSet<Node>();
+  const inspect = (node: Node) => {
+    const width = node.offsetWidth;
+    // 아직 자리를 잡지 못한 판은 다음에 다시 본다.
+    if (width === 0) return;
+    seen.add(node);
+    if (width < CARD_MIN_WIDTH || node.closest?.('[role="button"]')) return;
+    const { borderTopWidth, borderTopLeftRadius } = web.getComputedStyle(node);
+    if (borderTopWidth !== "0px" && borderTopLeftRadius !== "0px") node.setAttribute(CARD_ATTRIBUTE, "");
+  };
   /** 카드에는 이름이 없어 모양(테두리와 모서리가 있는 넓은 판)으로 찾는다. */
   const markCards = () => {
-    if (document.querySelectorAll(`${SETTINGS_PANE}, ${USAGE_DIALOG}`).length === 0) return;
-    for (const node of Array.from(document.querySelectorAll(CARD_CANDIDATES))) {
-      if (node.offsetWidth < CARD_MIN_WIDTH) continue;
-      const { borderTopWidth, borderTopLeftRadius } = web.getComputedStyle(node);
-      if (borderTopWidth !== "0px" && borderTopLeftRadius !== "0px") node.setAttribute(CARD_ATTRIBUTE, "");
+    for (const area of Array.from(document.querySelectorAll(CARD_AREAS))) {
+      // 문서 전체에서 조건을 맞춰 찾으면 매 프레임 하기에는 느리다. 보이는 판 안에서만 찾는다.
+      if (area.offsetWidth === 0) continue;
+      for (const node of Array.from(area.querySelectorAll(CARD_CANDIDATES))) if (!seen.has(node)) inspect(node);
     }
   };
   let until = 0;
@@ -103,6 +112,7 @@ export function createTouch(): Touch {
   return {
     update(next) {
       enabled = next;
+      seen = new WeakSet();
       if (enabled) markCards();
     },
     dispose() {

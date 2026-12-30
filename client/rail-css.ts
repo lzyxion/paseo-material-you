@@ -19,6 +19,8 @@ export const FOOTER_PLUGIN = `[data-testid="sidebar-footer"] [data-testid^="plug
 /** 플러그인이 목록 대신 그리는 화면 */
 export const VIEW = '[data-testid="plugin-sidebar-view"]';
 export const PROJECT = '[data-testid^="sidebar-project-row-"]';
+/** 막대에서 점 대신 보일 이름의 첫 글자. rail.ts가 상태 표시에 단다. */
+export const INITIAL = "data-my-initial";
 export const WORKSPACE = '[data-testid^="sidebar-workspace-row-"]';
 
 export const WIDTH = 40;
@@ -36,6 +38,7 @@ const WIDE_HEAD = 69;
 
 const id = (name: string) => `[data-testid="${name}"]`;
 const starts = (name: string) => `[data-testid^="${name}"]`;
+const status = (name: string) => id(`workspace-status-indicator-${name}`);
 const top = id("sidebar-top-chrome");
 const plugins = id("sidebar-nav-scroll");
 const footer = id("sidebar-footer");
@@ -84,6 +87,8 @@ export function railCss(on: string): string {
     `${at(top)} { flex: none; height: max(${STACK}px, min(50vh, calc(${WIDE_HEAD}px + var(--my-nav, 0px)))) !important; }`,
     `${at(`${top}:has(${MORE})`)} { min-height: ${STACK + BUTTON}px; }`,
     `${at(`${top} > div`)} { flex-direction: column; height: auto !important; padding: 5px 0 !important; gap: 2px; align-items: center; }`,
+    // 설정 창이 떠 있는 동안 Paseo가 접기 단추를 뺀다. 뒤에 비치는 나머지 단추가 밀리지 않게 자리를 남긴다.
+    `${at(`${top}:not(:has(${id("menu-button")})) > div`)} { padding-top: ${5 + BUTTON}px !important; }`,
     `${at(`${top} > div > div:not([data-testid])`)} { flex: none; flex-direction: column; margin: 0; }`,
     `${at(id("menu-button"))} { margin: 0 !important; }`,
     `${at(id("sidebar-nav-separator"))} { display: none !important; }`,
@@ -96,6 +101,13 @@ export function railCss(on: string): string {
     // 목록의 좌우 여백이 막대보다 넓게 잡혀 있어, 줄을 조금 넓혀 아이콘을 막대 가운데에 맞춘다.
     `${at(PROJECT, WORKSPACE)} { overflow: hidden; margin-left: -3px !important; margin-right: -4px !important; padding-left: 7px !important; }`,
     `${at(`${PROJECT} > div`, `${WORKSPACE} > div`)} { flex: none !important; width: 240px !important; }`,
+
+    // 쉬는 워크스페이스는 모두 같은 점이라 이름의 첫 글자로 구별한다. 새 소식이 있으면 점을 귀퉁이에 남긴다.
+    `${at(`${status("done")}[${INITIAL}]`, `${status("attention")}[${INITIAL}]`)} { position: relative; overflow: visible; }`,
+    `${at(`${status("done")}[${INITIAL}]::before`, `${status("attention")}[${INITIAL}]::before`)} { content: attr(${INITIAL}); font: 500 12px/20px var(--fontFamily-ui, system-ui); color: var(--colors-foreground-muted); }`,
+    `${at(`${status("attention")}[${INITIAL}]::before`, `${WORKSPACE}[aria-selected="true"] [${INITIAL}]::before`)} { color: var(--colors-foreground); }`,
+    `${at(`${status("done")}[${INITIAL}] > *`)} { display: none; }`,
+    `${at(`${status("attention")}[${INITIAL}] > *`)} { position: absolute; top: 0; right: -5px; }`,
 
     // 플러그인이 목록을 통째로 바꾸면 40px에 넣지 않고, 단추를 눌렀을 때 원래 폭의 판으로 띄운다.
     `${at(VIEW)} { position: fixed !important; left: ${WIDTH + 4}px; top: 44px; bottom: 12px; z-index: 1; visibility: hidden;

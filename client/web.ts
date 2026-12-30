@@ -321,6 +321,8 @@ function css(look: Look, roles: Roles, url: string | null): string {
     const center = `${canvas} :has(+ * ${panel})`;
     // 칸이 하나면 제목 줄이 칸 안에 있다. 그때는 칸의 판을 제목 줄 아래에서 시작하게 따로 그린다.
     const titledPane = `${pane}:has(${title})`;
+    // 플러그인 화면과 예약처럼 작업 영역을 통째로 쓰는 화면
+    const page = `${shell} :has(> ${title} + div):not([data-testid="workspace-shell"] *, [data-my-page], [data-my-page] *)`;
     // 구멍 하나를 뺀 나머지를 그림자로 칠한다. 이미 판이 있는 쪽(위와 사이드바)으로 번지는 것은 잘라낸다.
     const frame = (right: number) => `content: ""; position: absolute; inset: ${TITLE}px ${right}px ${RIM}px 0; pointer-events: none;
       clip-path: inset(0 ${-right}px ${-RIM}px 0); border-radius: ${curve}px;
@@ -333,6 +335,11 @@ function css(look: Look, roles: Roles, url: string | null): string {
       `${canvas}:has(${title})::after { ${frame(RIM)} }`,
       `${canvas} ${title} { background-color: transparent !important; clip-path: none; }`,
       `${canvas} ${title} [data-testid="screen-header-row"] { border-bottom-color: transparent; }`,
+
+      `${page} { background-color: ${sidebarFace} !important; }`,
+      `${page} > ${title} { background-color: transparent !important; }`,
+      `${page} > ${title} [data-testid="screen-header-row"] { border-bottom-color: transparent; }`,
+      `${page} > ${title} + div { margin: 0 ${RIM}px ${RIM}px 0; border-radius: ${curve}px; overflow: hidden; background-color: var(--colors-surface0); }`,
 
       // 작업 영역이 아주 좁으면 Paseo가 두 줄짜리 제목을 쓴다. 칸 밖에 나온 때는 배경이 없으므로 판을 깔아 준다.
       `${canvas} :has([data-testid="compact-header-bar-groups"]):has(+ * [data-testid="split-group-child"]) {

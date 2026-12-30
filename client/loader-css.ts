@@ -51,6 +51,7 @@ export function loaderCss(on: string): string {
     `${on} ${badge} > [data-testid] { width: 100%; height: 100%; background: none; }`,
     `${on} ${badge} > ${id("status-ring")} > :nth-child(2) > div { ${mask(RUNNING, AROUND)} }`,
     `${on} ${badge} > ${id("status-waiting-ring")}::after { ${mask(WAITING, AROUND)} }`,
+    `${on} :has(> ${badge}) { margin-right: ${(AROUND - SIZE) / 2}px; }`,
     `${on} :has(> ${badge}) > :first-child { transform: scale(${ICON_SCALE}); }`,
     `@media (prefers-reduced-motion: no-preference) { ${waiting}::after { animation: material-you-turn ${TURN_MS}ms steps(${STEPS}) infinite; } }`,
     `@keyframes material-you-turn { to { transform: rotate(360deg); } }`,
