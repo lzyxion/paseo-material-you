@@ -1,6 +1,6 @@
 import { LEVEL2, SHAPE } from "./material-css";
 import { popIn } from "./motion";
-import { INITIAL, TREE, treeCss } from "./rail-tree";
+import { INITIAL, TREE, TREE_OPEN, treeCss } from "./rail-tree";
 
 // 펼친 사이드바는 Paseo의 원래 배치를 그대로 둔다. 막대는 맨 위 단추만 세로로 쌓고, 그 아래의 목록과 바닥글은
 // 원래 높이를 지켜 접고 펼 때 아이콘이 위아래로 움직이지 않게 한다.
@@ -60,6 +60,9 @@ export function railCss(on: string): string {
   const panel = `${slot}[${RAIL_ATTRIBUTE}] ${list}`;
   const at = (...selectors: string[]) =>
     selectors.map((selector) => `${panel} ${selector}`).join(", ");
+  /** 막대에 줄여 넣은 줄. 오른쪽에 띄운 묶음은 펼친 모습 그대로 둔다. `:where`라 우선순위는 `at`과 같다. */
+  const small = (...selectors: string[]) =>
+    at(...selectors.map((selector) => selector.replace(/(?=::|$)/, `:not(:where([${TREE_OPEN}] *))`)));
   const open = `${slot}[${RAIL_ATTRIBUTE}][${FLYOUT_ATTRIBUTE}]`;
   const panelOpen = `${open} ${list}`;
   const opened = (name: string) =>
@@ -78,10 +81,12 @@ export function railCss(on: string): string {
       id("sidebar-usage-pinned-value"),
       id("sidebar-top-scrim"),
       id("left-sidebar-resize-handle"),
+      '[role="alert"]',
+    )} { display: none !important; }`,
+    `${small(
       starts("sidebar-project-new-worktree-"),
       id("sidebar-no-project-new-workspace"),
       id("sidebar-group-chevron"),
-      '[role="alert"]',
     )} { display: none !important; }`,
 
     // 위쪽 단추를 세로로 쌓는다. 목록은 펼쳤을 때와 같은 높이에서 시작하고, 단추가 그보다 길면 단추 아래로 밀린다.
@@ -101,18 +106,18 @@ export function railCss(on: string): string {
     `${opened("plugins")} ${plugins} { visibility: visible; ${popIn} }`,
 
     // 목록의 좌우 여백이 막대보다 넓게 잡혀 있어, 줄을 조금 넓혀 아이콘을 막대 가운데에 맞춘다.
-    `${at(PROJECT, WORKSPACE)} { overflow: hidden; margin-left: -3px !important; margin-right: -4px !important; padding-left: 7px !important; border-radius: ${SHAPE.large}px; }`,
-    `${at(`${PROJECT} > div`, `${WORKSPACE} > div`)} { flex: none !important; width: 240px !important; }`,
+    `${small(PROJECT, WORKSPACE)} { overflow: hidden; margin-left: -3px !important; margin-right: -4px !important; padding-left: 7px !important; border-radius: ${SHAPE.large}px; }`,
+    `${small(`${PROJECT} > div`, `${WORKSPACE} > div`)} { flex: none !important; width: 240px !important; }`,
 
     // 고정 묶음의 머리글은 글자뿐이라 자리만 남긴다.
     `${at(starts("sidebar-pinned-section-header"))} { visibility: hidden; }`,
 
     // 쉬는 워크스페이스는 모두 같은 점이라 이름의 첫 글자로 구별한다. 새 소식이 있으면 점을 귀퉁이에 남긴다.
-    `${at(`${status("done")}[${INITIAL}]`, `${status("attention")}[${INITIAL}]`)} { position: relative; overflow: visible; }`,
-    `${at(`${status("done")}[${INITIAL}]::before`, `${status("attention")}[${INITIAL}]::before`)} { content: attr(${INITIAL}); font: 500 12px/20px var(--fontFamily-ui, system-ui); color: var(--colors-foreground-muted); }`,
-    `${at(`${status("attention")}[${INITIAL}]::before`, `${WORKSPACE}[aria-selected="true"] [${INITIAL}]::before`)} { color: var(--colors-foreground); }`,
-    `${at(`${status("done")}[${INITIAL}] > *`)} { display: none; }`,
-    `${at(`${status("attention")}[${INITIAL}] > *`)} { position: absolute; top: 0; right: -5px; }`,
+    `${small(`${status("done")}[${INITIAL}]`, `${status("attention")}[${INITIAL}]`)} { position: relative; overflow: visible; }`,
+    `${small(`${status("done")}[${INITIAL}]::before`, `${status("attention")}[${INITIAL}]::before`)} { content: attr(${INITIAL}); font: 500 12px/20px var(--fontFamily-ui, system-ui); color: var(--colors-foreground-muted); }`,
+    `${small(`${status("attention")}[${INITIAL}]::before`, `${WORKSPACE}[aria-selected="true"] [${INITIAL}]::before`)} { color: var(--colors-foreground); }`,
+    `${small(`${status("done")}[${INITIAL}] > *`)} { display: none; }`,
+    `${small(`${status("attention")}[${INITIAL}] > *`)} { position: absolute; top: 0; right: -5px; }`,
 
     ...treeCss(at, SHAPE.large, WIDTH + 4, `${flyout} ${popIn}`),
     // 플러그인이 목록을 통째로 바꿨는데 줄여 넣을 수 없는 모양이면, 단추를 눌렀을 때 원래 폭의 판으로 띄운다.

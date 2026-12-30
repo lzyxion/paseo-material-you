@@ -1,6 +1,6 @@
 import { Platform } from "react-native";
 import { createRailTips, TIP_NAME } from "./rail-tips";
-import { clearTree, INITIAL, initials, markTree, openSection, type Section, TREE, TREE_ITEM, type TreeElement } from "./rail-tree";
+import { clearTree, headOf, INITIAL, initials, markTree, openSection, type Section, TREE, type TreeElement } from "./rail-tree";
 import {
   FLYOUT_ATTRIBUTE,
   FOOTER_PLUGIN,
@@ -34,6 +34,7 @@ interface RailElement {
   innerHTML: string;
 }
 interface RailClick {
+  readonly button: number;
   readonly target: RailElement;
   readonly isTrusted: boolean;
   preventDefault(): void;
@@ -46,8 +47,8 @@ interface RailGlobals {
   document: {
     querySelector(selector: string): RailElement | null;
     querySelectorAll(selector: string): ArrayLike<RailElement>;
-    addEventListener(type: "click", listener: ClickListener, capture: true): void;
-    removeEventListener(type: "click", listener: ClickListener, capture: true): void;
+    addEventListener(type: "click" | "mousedown", listener: ClickListener, capture: true): void;
+    removeEventListener(type: "click" | "mousedown", listener: ClickListener, capture: true): void;
     addEventListener(type: "keydown", listener: KeyListener, capture: true): void;
     removeEventListener(type: "keydown", listener: KeyListener, capture: true): void;
     createElement(tag: "button"): RailElement;
@@ -74,6 +75,8 @@ const LIST =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>';
 /** 메뉴를 띄우는 도구. 누른 뒤에도 판을 열어 둔다. */
 const MENU_TOOLS = '[data-testid="sidebar-hosts-trigger"], [data-testid="sidebar-help"]';
+/** 띄운 묶음에서 누르면 다른 화면으로 가는 단추. 더 보기나 줄의 메뉴를 누를 때는 묶음을 열어 둔다. */
+const LEAVES = `${WORKSPACE}, [data-testid^="sidebar-project-new-worktree-"], [data-testid="sidebar-no-project-new-workspace"], [${TREE}] [role="button"]:not([aria-expanded])`;
 const MENU_BUTTON = '[data-testid="wide-shell"] [data-testid="menu-button"]';
 const SLOT = '[data-testid="wide-shell"] [data-testid="leading-region-slot"]';
 const PANEL = '[data-testid="agent-list-panel"]';
@@ -104,19 +107,6 @@ function readJson(key: string): any {
 /** 창이 좁아 Paseo가 스스로 닫은 때는 true로 남는다. */
 function userWantsOpen(): boolean {
   return readJson("panel-state")?.state?.desktop?.agentListOpen !== false;
-}
-
-/** 최근에 쓴 작업공간을 고른다. 이미 그 프로젝트를 보고 있으면 다음 작업공간으로 넘어간다. */
-function pickWorkspace(rows: RailElement[]): RailElement | undefined {
-  const current = rows.findIndex((row) => row.getAttribute("aria-selected") === "true");
-  if (current >= 0) return rows[(current + 1) % rows.length];
-  const recent = readJson("paseo:workspace-mru");
-  for (const item of Array.isArray(recent) ? recent : []) {
-    const id = `sidebar-workspace-row-${item?.serverId}:${item?.workspaceId}`;
-    const row = rows.find((candidate) => candidate.getAttribute("data-testid") === id);
-    if (row) return row;
-  }
-  return rows[0];
 }
 
 function addMore(
@@ -302,7 +292,7 @@ export function createRail(): Rail {
     paint();
   };
 
-  /** 오른쪽에 띄운 나무 목록의 묶음과, 닫을 때 다시 접어야 하는지 */
+  /** 오른쪽에 띄운 묶음과, 닫을 때 다시 접어야 하는지 */
   let section: Section | null = null;
   let refold = false;
   const closeSection = () => {
@@ -327,8 +317,8 @@ export function createRail(): Rail {
       setFlyout(null);
     }
   };
-  /** 나무 목록에서 누른 것이면 처리하고 true */
-  const onTreeClick = (event: RailClick): boolean => {
+  /** 막대에서 묶음의 머리글이나 그 아래 줄을 누르면 바로 열지 않고 묶음의 목록을 옆에 띄운다. */
+  const onSectionClick = (event: RailClick) => {
     const target = event.target as unknown as TreeElement;
     const button = target.closest('[role="button"]');
     const take = () => {
@@ -341,8 +331,8 @@ export function createRail(): Rail {
         if (button === head) {
           take();
           closeSection();
-        } else if (button && button.getAttribute("aria-expanded") === null) setTimeout(closeSection, 0);
-        return true;
+        } else if (target.closest('[role="button"], [tabindex="0"]')?.matches(LEAVES)) setTimeout(closeSection, 0);
+        return;
       }
       if (copy.contains(target)) {
         take();
@@ -350,21 +340,22 @@ export function createRail(): Rail {
         const original = button && list(element)[list(copy).indexOf(button)];
         closeSection();
         if (original && original !== head) original.click();
-        return true;
+        return;
       }
       closeSection();
     }
-    const head = target.closest(`[${TREE}] [${TREE_ITEM}="head"][aria-expanded]`);
-    if (!head) return false;
+    const head = headOf(target);
+    if (!head) return;
     if (head.getAttribute("aria-expanded") === "false") {
-      // 접힌 묶음에는 줄이 없다. 원래 동작으로 펼친 뒤 띄우고, 닫을 때 다시 접는다.
+      // 접힌 묶음에는 보고 있는 줄 말고는 없다. 펼친 뒤 띄우고, 닫을 때 다시 접는다.
+      take();
+      head.click();
       refold = true;
       setTimeout(() => showSection(head), 100);
-      return true;
+      return;
     }
     showSection(head);
     if (section) take();
-    return true;
   };
 
   const onClick: ClickListener = (event) => {
@@ -384,21 +375,13 @@ export function createRail(): Rail {
     // 작업표시줄처럼 도구를 고르거나 바깥을 누르면 닫는다.
     // 플러그인 화면은 안에서 펼치고 접는 일이 있어 그대로 둔다.
     if (flyout && flyout !== "tree" && !event.target.closest(`${MENU_TOOLS}, ${VIEW}`)) setFlyout(null);
-    if (onTreeClick(event)) return;
-    const group = event.target.closest(`${PANEL} ${PROJECT}`)?.closest('[role="group"]');
-    if (!group) return;
-    const open = () => {
-      const row = pickWorkspace(Array.from(group.querySelectorAll(WORKSPACE)));
-      row?.click();
-      return row !== undefined;
-    };
-    if (open()) {
-      event.preventDefault();
-      event.stopPropagation();
-    } else {
-      // 프로젝트가 접혀 있으면 원래 동작으로 먼저 펼친 뒤 연다.
-      setTimeout(open, 100);
-    }
+    onSectionClick(event);
+  };
+  /** Paseo의 워크스페이스 줄은 단추를 떼기 전에 이미 이동한다. 목록을 띄울 줄이면 이동하지 않게 한다. */
+  const onPress: ClickListener = (event) => {
+    if (!enabled || !narrow || !event.isTrusted || event.button !== 0) return;
+    const row = event.target.closest(`${PANEL} ${WORKSPACE}`) as unknown as TreeElement | null;
+    if (row && !section?.element.contains(row) && headOf(row)) event.stopPropagation();
   };
   const onKey: KeyListener = (event) => {
     if (event.key !== "Escape") return;
@@ -406,6 +389,7 @@ export function createRail(): Rail {
     else if (flyout) setFlyout(null);
   };
   document.addEventListener("click", onClick, true);
+  document.addEventListener("mousedown", onPress, true);
   document.addEventListener("keydown", onKey, true);
 
   const check = () => {
@@ -460,6 +444,7 @@ export function createRail(): Rail {
       observer.disconnect();
       tips.dispose();
       document.removeEventListener("click", onClick, true);
+      document.removeEventListener("mousedown", onPress, true);
       document.removeEventListener("keydown", onKey, true);
       paint();
     },

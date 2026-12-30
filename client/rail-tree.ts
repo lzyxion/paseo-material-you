@@ -1,3 +1,4 @@
+import { PROJECT, WORKSPACE } from "./rail-css";
 import { TIP_NAME } from "./rail-tips";
 
 // 플러그인이 목록을 통째로 나무 모양으로 바꿨을 때도 막대에서 같은 모습으로 보이게 한다.
@@ -23,7 +24,7 @@ export const INITIAL = "data-my-initial";
 export const TREE_OPEN = "data-my-tree-open";
 /** 묶음을 띄운 동안 막대에 남겨 두는 사본 */
 const TREE_COPY = "data-my-tree-copy";
-/** 띄운 묶음을 감싼 요소. 자르거나 가두지 않게 한다. */
+/** 띄운 묶음을 감싼 요소. transform이 있으면 판이 그 안에 갇힌다. 굴린 자리를 잃으므로 overflow는 바꾸지 않는다. */
 const TREE_LIFT = "data-my-tree-lift";
 
 const ATTRIBUTES = [TREE, TREE_ITEM, TREE_HIDE, TREE_MARK, TREE_PATH, TREE_ON];
@@ -209,12 +210,34 @@ export function clearTree(view: TreeElement): void {
   }
 }
 
-/** 머리글이 묶은 줄들 */
-function treeRows(head: TreeElement): TreeElement[] {
-  const items = Array.from(head.closest(`[${TREE}]`)?.querySelectorAll(`[${TREE_ITEM}]`) ?? []);
-  const after = items.slice(items.indexOf(head) + 1);
-  const end = after.findIndex((item) => item.getAttribute(TREE_ITEM) === "head");
-  return end < 0 ? after : after.slice(0, end);
+/** 기본 보기에서 묶음을 가르는 줄. 고정 묶음의 머리글은 막대에 보이지 않지만 경계가 된다. */
+const PINNED = '[data-testid^="sidebar-pinned-section-header"]';
+const HOME = '[data-testid="agent-list-panel"]';
+/** 묶음 하나로 볼 수 없는, 목록 전체를 담은 상자에 든 것 */
+const WHOLE = 'input, [data-testid="sidebar-workspaces-section-header"], [data-testid="sidebar-footer"]';
+
+interface Kind {
+  /** 목록을 담은 요소 */
+  readonly root: TreeElement;
+  readonly item: string;
+  readonly head: string;
+}
+function kindOf(node: TreeElement): Kind | null {
+  const tree = node.closest(`[${TREE}]`);
+  if (tree) return { root: tree, item: `[${TREE_ITEM}]`, head: `[${TREE_ITEM}="head"]` };
+  const root = node.closest(HOME);
+  return root && { root, item: `${PROJECT}, ${WORKSPACE}, ${PINNED}`, head: `${PROJECT}, ${PINNED}` };
+}
+
+/** 누른 줄이 든 묶음의 머리글. 접고 펼 수 있는 묶음에 들지 않은 줄이면 null */
+export function headOf(target: TreeElement): TreeElement | null {
+  const kind = kindOf(target);
+  const item = kind && target.closest(kind.item);
+  if (!item) return null;
+  const items = Array.from(kind.root.querySelectorAll(kind.item));
+  const before = items.slice(0, items.indexOf(item) + 1).reverse();
+  const head = before.find((node) => node.matches(kind.head));
+  return head && !head.matches(PINNED) && head.getAttribute("aria-expanded") !== null ? head : null;
 }
 
 export interface Section {
@@ -226,21 +249,33 @@ export interface Section {
 
 /** 묶음을 하위 줄까지 원래 모습으로 막대 오른쪽에 띄운다. 막대에는 사본이 남아 다른 줄이 밀리지 않는다. */
 export function openSection(head: TreeElement, viewport: number): Section | null {
-  const view = head.closest(`[${TREE}]`);
-  if (!view) return null;
-  const own = new Set([head, ...treeRows(head)]);
+  const kind = kindOf(head);
+  if (!kind) return null;
+  const { root } = kind;
+  const items = Array.from(root.querySelectorAll(kind.item));
+  const after = items.slice(items.indexOf(head) + 1);
+  const end = after.findIndex((item) => item.matches(kind.head));
+  const own = new Set([head, ...(end < 0 ? after : after.slice(0, end))]);
   let element: TreeElement = head;
-  for (let up = head.parentElement; up && up !== view && !up.querySelector("input"); up = up.parentElement) {
-    if (!Array.from(up.querySelectorAll(`[${TREE_ITEM}]`)).every((item) => own.has(item))) break;
+  for (let up = head.parentElement; up && up !== root && !up.querySelector(WHOLE); up = up.parentElement) {
+    if (!Array.from(up.querySelectorAll(kind.item)).every((item) => own.has(item))) break;
     element = up;
+    // 기본 보기의 프로젝트는 여기까지다. 바깥은 끌어 옮길 때 쓰는 상자다.
+    if (up.getAttribute("role") === "group") break;
   }
   // 머리글 말고는 아무 줄도 없으면 띄울 것이 없다.
-  const rows = Array.from(element.querySelectorAll(BUTTON)).filter((node) => node.style.marginBottom !== "");
+  const rows = Array.from(element.querySelectorAll(BUTTON)).filter(
+    (node) => node.matches(WORKSPACE) || node.style.marginBottom !== "",
+  );
   if (rows.length === 0) return null;
 
   const { top } = head.getBoundingClientRect();
   const copy = element.cloneNode(true);
   copy.setAttribute(TREE_COPY, "");
+  // 누를 때 칠해진 마우스 강조색이 사본에 남으면 고른 줄로 보인다.
+  for (const row of Array.from(copy.querySelectorAll(`[${TREE_ITEM}]:not([${TREE_ON}])`))) {
+    row.style.setProperty("background-color", "");
+  }
   for (const node of Array.from(copy.querySelectorAll("[data-my-tip-anchor]"))) node.removeAttribute("data-my-tip-anchor");
   for (const name of [...ATTRIBUTES, INITIAL, TIP_NAME]) {
     for (const node of Array.from(element.querySelectorAll(`[${name}]`))) node.removeAttribute(name);
@@ -248,7 +283,7 @@ export function openSection(head: TreeElement, viewport: number): Section | null
   element.after(copy);
   element.setAttribute(TREE_OPEN, "");
   const lifted: TreeElement[] = [];
-  for (let up = element.parentElement; up && up !== view.parentElement; up = up.parentElement) {
+  for (let up = element.parentElement; up && up !== root.parentElement; up = up.parentElement) {
     up.setAttribute(TREE_LIFT, "");
     lifted.push(up);
   }
@@ -276,14 +311,16 @@ export function treeCss(at: (...selectors: string[]) => string, radius: number, 
   const row = `[${TREE}] [${TREE_ITEM}="row"]`;
   const middle = "position: absolute !important; left: 50%; top: 50%; translate: -50% -50%; margin: 0 !important;";
   return [
-    `${at(`[${TREE}] [${TREE_OPEN}]`)} { position: fixed !important; left: ${left}px !important; top: var(--my-tree-top, 0px); z-index: 1; width: 300px !important; max-height: min(70vh, 640px); margin: 0 !important; padding: 0 !important; border: 6px solid transparent !important; overflow: hidden auto; scrollbar-width: thin; ${face} }`,
-    `${at(`[${TREE_LIFT}]`)} { transform: none !important; overflow: visible !important; }`,
+    `${at(`[${TREE_OPEN}]`)} { position: fixed !important; left: ${left}px !important; top: var(--my-tree-top, 0px); z-index: 1; width: 300px !important; max-height: min(70vh, 640px); margin: 0 !important; padding: 0 !important; border: 6px solid transparent !important; overflow: hidden auto; scrollbar-width: thin; ${face} }`,
+    `${at(`[${TREE_LIFT}]`)} { transform: none !important; }`,
     // 검색 칸이 빠진 만큼은 위쪽 단추 아래의 여백(--my-head)이 메운다.
     `${at(`[${TREE}]`)} { margin-top: -4px; }`,
     // 고정한 줄은 펼쳤을 때의 여백만큼 왼쪽으로 당겨져 있다.
     `${at(`[${TREE}] div[style*="margin-left: -"]:not([${TREE_OPEN}] *)`)} { margin-left: 0 !important; }`,
     `${at(`[${TREE}] [${TREE_HIDE}]`)} { display: none !important; }`,
     `${at(item)} { position: relative; box-sizing: border-box; height: 32px; min-height: 0 !important; margin-left: -3px !important; margin-right: -4px !important; padding: 0 !important; border-radius: ${radius}px !important; overflow: hidden; }`,
+    // 상태 표시가 줄 안의 접기 단추일 때도 있다. 막대에서는 어디를 눌러도 그 줄을 누른 것이다.
+    `${at(`${item} *`)} { pointer-events: none !important; }`,
     `${at(`${item} > :not([${TREE_MARK}], [${TREE_PATH}])`)} { display: none !important; }`,
     `${at(`${item} [${TREE_PATH}]`)} { position: static !important; visibility: hidden; }`,
     `${at(`${item} [${TREE_MARK}]`)} { ${middle} visibility: visible; }`,

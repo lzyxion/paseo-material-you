@@ -40,8 +40,8 @@ const ITEMS = [
   id("sidebar-search"),
   id("sidebar-global-new-workspace"),
   id("sidebar-settings"),
-  PROJECT,
   // 판이 떠 있는 묶음은 이름이 판에 보인다.
+  `${PROJECT}:not([data-my-tree-copy] *, [data-my-tree-open] *)`,
   '[data-my-tree-item="head"]:not([data-my-tree-copy] *)',
   FOOTER_PLUGIN,
   MORE,
