@@ -1,4 +1,4 @@
-import { PROJECT, WORKSPACE } from "./rail-css";
+import { NEW_ROW, PROJECT, WORKSPACE } from "./rail-css";
 import { TIP_NAME } from "./rail-tips";
 
 // 플러그인이 목록을 통째로 나무 모양으로 바꿨을 때도 막대에서 같은 모습으로 보이게 한다.
@@ -226,7 +226,7 @@ function kindOf(node: TreeElement): Kind | null {
   const tree = node.closest(`[${TREE}]`);
   if (tree) return { root: tree, item: `[${TREE_ITEM}]`, head: `[${TREE_ITEM}="head"]` };
   const root = node.closest(HOME);
-  return root && { root, item: `${PROJECT}, ${WORKSPACE}, ${PINNED}`, head: `${PROJECT}, ${PINNED}` };
+  return root && { root, item: `${PROJECT}, ${WORKSPACE}, ${NEW_ROW}, ${PINNED}`, head: `${PROJECT}, ${PINNED}` };
 }
 
 /** 누른 줄이 든 묶음의 머리글. 접고 펼 수 있는 묶음에 들지 않은 줄이면 null */
@@ -264,8 +264,8 @@ export function openSection(head: TreeElement, viewport: number): Section | null
     if (up.getAttribute("role") === "group") break;
   }
   // 머리글 말고는 아무 줄도 없으면 띄울 것이 없다.
-  const rows = Array.from(element.querySelectorAll(BUTTON)).filter(
-    (node) => node.matches(WORKSPACE) || node.style.marginBottom !== "",
+  const rows = Array.from(element.querySelectorAll(`${BUTTON}, ${NEW_ROW}`)).filter(
+    (node) => node.matches(`${WORKSPACE}, ${NEW_ROW}`) || node.style.marginBottom !== "",
   );
   if (rows.length === 0) return null;
 

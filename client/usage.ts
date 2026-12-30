@@ -1,5 +1,5 @@
 import { Platform } from "react-native";
-import { RAIL_ATTRIBUTE } from "./rail-css";
+import { RAIL_ATTRIBUTE, USAGE_RAISE } from "./rail-css";
 
 // 펼친 사이드바의 사용량. Paseo는 폭이 조금만 모자라도 막대를 빼고 글자만 남긴다.
 // 막대를 값에서 직접 그려, 어떤 배치를 고르든 제공자마다 한 줄에 막대와 값이 보이게 한다.
@@ -59,7 +59,7 @@ export function usageCss(on: string): string {
   const usage = `${on} ${PANEL}:not([${RAIL_ATTRIBUTE}] *) ${USAGE}`;
   const rows = `${usage} > div:has(${SOURCE})`;
   return [
-    `${usage} { height: auto !important; max-height: none !important; padding-block: 8px !important; }`,
+    `${usage} { height: auto !important; max-height: none !important; padding-block: 8px !important; margin-bottom: ${USAGE_RAISE}px !important; }`,
     `${rows} { display: grid !important; grid-template-columns: auto repeat(var(--my-limits, 1), minmax(0, 1fr)); gap: 8px !important; align-items: center;
       max-height: none !important; overflow: visible !important; }`,
     // 좁을 때 Paseo가 제공자마다 묶는 상자는 풀어서 같은 칸에 놓는다.

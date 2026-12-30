@@ -31,6 +31,7 @@ export function materialCss(on: string, roles: Roles): string {
   const dialogs = at(id("command-center-panel"), USAGE_DIALOG);
   const track = "[data-switch-track]";
   // 화면이 뒤로 숨으면 Paseo가 글 입력 부분을 비우므로, 늘 남아 있는 첨부 단추로 찾는다.
+  const stop = `${id("message-input-root")} [role="button"] > div`;
   const composer = `${id("message-input-root")} > div > div > div:has(${id("message-input-attach-button")})`;
   const split = `div:has(> ${id("changes-primary-cta")})`;
   const callout = `${starts("worktree-setup-callout-")}[role="alert"]`;
@@ -98,6 +99,9 @@ export function materialCss(on: string, roles: Roles): string {
     `${at(id("user-message"))} { --colors-surface3: var(--md-secondary-container); }`,
     `${at(`${id("user-message")} [data-prompt-text]`)} { color: var(--md-on-secondary-container) !important; }`,
     `${at(`${id("user-message")} > div > div:has([data-prompt-text])`)} { border-radius: 20px 20px 4px 20px !important; }`,
+    // 정지 단추는 Paseo가 빨강과 흰색을 직접 칠한다. 보내기 단추와 같은 강조색으로 맞춘다.
+    `${at(`${stop}:has(> svg.lucide-square)`)} { background-color: var(--colors-accent) !important; }`,
+    `${at(`${stop} > svg.lucide-square`, `${stop} > svg.lucide-square > *`)} { fill: var(--md-on-primary); stroke: var(--md-on-primary); }`,
     `${at(composer)} { --colors-surface1: var(--md-surface-container-high); --colors-border: transparent; --colors-border-accent: transparent;
       border-radius: ${SHAPE.extraLarge}px !important; }`,
     `${at(`${markdown} table`)} { border: 0 !important; border-collapse: separate !important; border-spacing: 0; overflow: hidden;

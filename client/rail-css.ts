@@ -23,13 +23,17 @@ export const VIEW = '[data-testid="plugin-sidebar-view"]';
 export const PROJECT =
   ':is([data-testid^="sidebar-project-row-"], [data-testid="sidebar-no-project-group-header"], [data-testid^="sidebar-status-group-"]:not([data-testid*="-rows-"], [data-testid*="-show-more-"]))';
 export const WORKSPACE = '[data-testid^="sidebar-workspace-row-"]';
+/** 워크스페이스가 없는 프로젝트에 대신 놓이는 "새 워크스페이스" 줄 */
+export const NEW_ROW = '[data-testid^="sidebar-project-new-workspace-row-"]';
+/** 사용량을 아래쪽 도구에서 띄우는 거리. 접었을 때와 펼쳤을 때 같다. */
+export const USAGE_RAISE = 8;
 
 export const WIDTH = 40;
 /** 사용량 고리와 그 아래 숫자의 높이. 펼쳤을 때의 줄 높이에 가깝도록 작게 잡는다. */
 const RING = 20;
 const NUMBER = 11;
 /** 고리 아래의 숫자가 들어갈 여백. 펼친 사이드바의 사용량과 가장 가까운 자리에 두려고 그 이상은 띄우지 않는다. */
-const LIFT = `${NUMBER + 1}px`;
+const LIFT = `${NUMBER + 1 + USAGE_RAISE}px`;
 const TOOL_SIZE = 32;
 const BUTTON = 28;
 /** 위쪽에 쌓은 단추 세 개의 높이. 플러그인 모음 단추가 있으면 그만큼 늘어난다. */
@@ -108,6 +112,10 @@ export function railCss(on: string): string {
     // 목록의 좌우 여백이 막대보다 넓게 잡혀 있어, 줄을 조금 넓혀 아이콘을 막대 가운데에 맞춘다.
     `${small(PROJECT, WORKSPACE)} { overflow: hidden; margin-left: -3px !important; margin-right: -4px !important; padding-left: 7px !important; border-radius: ${SHAPE.large}px; }`,
     `${small(`${PROJECT} > div`, `${WORKSPACE} > div`)} { flex: none !important; width: 240px !important; }`,
+
+    // 워크스페이스가 없는 프로젝트에는 "새 워크스페이스" 줄의 더하기만 남긴다.
+    `${small(NEW_ROW)} { margin-left: -3px !important; margin-right: -4px !important; padding: 0 !important; justify-content: center; border-radius: ${SHAPE.large}px; }`,
+    `${small(`${NEW_ROW} > div:not(:has(svg))`)} { display: none !important; }`,
 
     // 고정 묶음의 머리글은 글자뿐이라 자리만 남긴다.
     `${at(starts("sidebar-pinned-section-header"))} { visibility: hidden; }`,
