@@ -1,4 +1,4 @@
-import { type PluginSurfaceProps, useSettings, useSubscription } from "@getpaseo/plugin/client";
+import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import {
   SettingsAction,
   SettingsCard,
@@ -9,13 +9,9 @@ import {
 } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Text } from "react-native";
-import type { z } from "zod";
-import { type Look, lookStream, preferences } from "../shared/contracts";
+import { useAppearance, type Values } from "./appearance";
 import { SettingsSlider } from "./slider";
-import { previewLook } from "./theme";
 import { Wallpapers } from "./wallpapers";
-
-type Values = z.infer<(typeof preferences)["schema"]>;
 
 const SOURCES = [
   { label: "Windows 바탕화면", value: "windows" },
@@ -46,55 +42,34 @@ const ROTATE_FROM = [
   { label: "랜덤 월페이퍼", value: "random" },
 ];
 export function AppearanceSettings({ theme }: PluginSurfaceProps) {
-  const settings = useSettings(preferences);
+  const settings = useAppearance(theme);
   const [draftPath, setDraftPath] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [look, setLook] = useState<Look | null>(null);
-  useSubscription(lookStream, {}, (event) => {
-    setProblem(event.error);
-    if (event.look) setLook(event.look);
-  });
 
   if (settings.status === "loading") {
     return <Text style={{ color: theme.colors.foregroundMuted }}>불러오는 중</Text>;
   }
-  if (settings.status !== "ready") {
+  if (settings.status === "failed") {
     return (
       <SettingsCard>
         <SettingsAction
           label="설정을 읽지 못했습니다"
-          error={String(settings.error)}
+          error={settings.error}
           actionLabel="초기화"
-          onPress={() => void settings.reset()}
+          onPress={settings.reset}
         />
       </SettingsCard>
     );
   }
-  const { values, revision, saveError } = settings;
-  const save = (patch: Partial<Values>) => void settings.save({ ...values, ...patch }, revision);
+  const { values, save, slider, error } = settings;
   const rotating = values.source === "library" && values.rotateMinutes !== null;
   const usesPath = values.source === "image" || values.source === "file";
-  const roles = look?.roles[theme.appearance === "light" ? "light" : "dark"];
-  const slider = (name: "opacity" | "dim" | "blur") => ({
-    theme,
-    colors: {
-      active: theme.colors.accent,
-      track: roles?.secondaryContainer ?? theme.colors.surface2,
-      onTrack: roles?.onSecondaryContainer ?? theme.colors.foreground,
-    },
-    value: values[name],
-    auto: look?.[name] ?? (name === "opacity" ? 85 : 0),
-    onPreview: (value: number) => previewLook({ [name]: value }),
-    onCommit: (value: number | null) => save({ [name]: value }),
-  });
-  const error = saveError ? String(saveError) : problem;
 
   return (
     <>
       <Wallpapers
         theme={theme}
-        selected={values.source === "library" ? (look?.libraryId ?? values.libraryId) : null}
-        onSelect={(libraryId) => save({ source: "library", libraryId, pickedAt: Date.now() })}
+        selected={settings.wallpaperId}
+        onSelect={settings.pickWallpaper}
       >
         <SettingsSelect
           label="자동으로 바꾸기"

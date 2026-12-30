@@ -13,16 +13,8 @@ import { canPickImages, pickImages } from "./web";
 
 const QUERY = ["material-you", "wallpapers"];
 
-interface Props {
-  theme: PluginSurfaceProps["theme"];
-  /** 지금 쓰는 월페이퍼. 다른 색 원본을 쓰면 null */
-  selected: string | null;
-  onSelect(id: string): void;
-  /** 목록 위에 이어 붙일 설정 줄 */
-  children?: ReactNode;
-}
-
-export function Wallpapers({ theme, selected, onSelect, children }: Props) {
+/** 등록한 월페이퍼를 다룬다. `selected`는 지금 쓰는 것이고, 다른 색 원본을 쓰면 null이다. */
+export function useWallpapers(selected: string | null, onSelect: (id: string) => void) {
   const list = useRpc(listWallpapersRpc);
   const add = useRpc(addWallpaperRpc);
   const random = useRpc(randomWallpaperRpc);
@@ -50,11 +42,100 @@ export function Wallpapers({ theme, selected, onSelect, children }: Props) {
     onSuccess: ({ id }) => onSelect(id),
     onSettled: refresh,
   });
-  const busy = adding.isPending || drawing.isPending;
   const removing = useMutation({ mutationFn: (id: string) => remove({ id }), onSettled: refresh });
-  const error = adding.error ?? removing.error ?? items.error;
-  const { colors } = theme;
-  const all = items.data?.items ?? [];
+  return {
+    all: items.data?.items ?? [],
+    selected,
+    select: onSelect,
+    busy: adding.isPending || drawing.isPending,
+    adding: adding.isPending,
+    drawing: drawing.isPending,
+    removing: removing.isPending,
+    add: () => adding.mutate(),
+    draw: () => drawing.mutate(),
+    remove: (id: string) => removing.mutate(id),
+    listError: (adding.error ?? removing.error ?? items.error)?.message,
+    drawError: drawing.error?.message,
+    error: (adding.error ?? drawing.error ?? removing.error ?? items.error)?.message,
+  };
+}
+export type Library = ReturnType<typeof useWallpapers>;
+
+/** 미리보기 목록. 누르면 바로 적용한다. */
+export function WallpaperGrid({
+  theme: { colors },
+  library: { all, selected, select, remove, removing },
+  padding = 0,
+}: {
+  theme: PluginSurfaceProps["theme"];
+  library: Library;
+  padding?: number;
+}) {
+  if (all.length === 0) return null;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, padding }}>
+      {all.map(({ id, thumb }, index) => {
+        const active = id === selected;
+        return (
+          <View key={id} style={{ width: 148, gap: 4 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`월페이퍼 ${index + 1} 적용`}
+              accessibilityState={{ selected: active }}
+              onPress={() => select(id)}
+              style={{
+                height: 88,
+                borderRadius: 10,
+                borderWidth: 2,
+                borderColor: active ? colors.accent : colors.border,
+                backgroundColor: colors.surface2,
+                overflow: "hidden",
+              }}
+            >
+              {thumb ? (
+                <Image
+                  source={{ uri: thumb }}
+                  resizeMode="cover"
+                  style={{ width: "100%", height: "100%" }}
+                />
+              ) : null}
+            </Pressable>
+            {active ? (
+              <Text style={{ color: colors.foreground, fontSize: 12, textAlign: "center" }}>
+                사용 중
+              </Text>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`월페이퍼 ${index + 1} 지우기`}
+                disabled={removing}
+                onPress={() => remove(id)}
+              >
+                <Text
+                  style={{ color: colors.foregroundMuted, fontSize: 12, textAlign: "center" }}
+                >
+                  지우기
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+interface Props {
+  theme: PluginSurfaceProps["theme"];
+  /** 지금 쓰는 월페이퍼. 다른 색 원본을 쓰면 null */
+  selected: string | null;
+  onSelect(id: string): void;
+  /** 목록 위에 이어 붙일 설정 줄 */
+  children?: ReactNode;
+}
+
+export function Wallpapers({ theme, selected, onSelect, children }: Props) {
+  const library = useWallpapers(selected, onSelect);
 
   return (
     <SettingsSection title="월페이퍼">
@@ -66,71 +147,21 @@ export function Wallpapers({ theme, selected, onSelect, children }: Props) {
               ? "고른 이미지의 사본을 보관하고 바로 적용합니다"
               : "이미지 등록은 데스크톱과 웹에서 할 수 있습니다"
           }
-          error={error ? error.message : undefined}
-          actionLabel={adding.isPending ? "등록 중" : "이미지 선택"}
-          disabled={!canPickImages || busy}
-          onPress={() => adding.mutate()}
+          error={library.listError}
+          actionLabel={library.adding ? "등록 중" : "이미지 선택"}
+          disabled={!canPickImages || library.busy}
+          onPress={library.add}
         />
         <SettingsAction
           label="랜덤 월페이퍼"
           hint="konachan.net에서 전체 이용가 이미지를 한 장 받아 등록하고 바로 적용합니다"
-          error={drawing.error ? drawing.error.message : undefined}
-          actionLabel={drawing.isPending ? "받는 중" : "랜덤 받기"}
-          disabled={busy}
-          onPress={() => drawing.mutate()}
+          error={library.drawError}
+          actionLabel={library.drawing ? "받는 중" : "랜덤 받기"}
+          disabled={library.busy}
+          onPress={library.draw}
         />
         {children}
-        {all.length === 0 ? null : (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, padding: 16 }}>
-            {all.map(({ id, thumb }, index) => {
-              const active = id === selected;
-              return (
-                <View key={id} style={{ width: 148, gap: 4 }}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`월페이퍼 ${index + 1} 적용`}
-                    accessibilityState={{ selected: active }}
-                    onPress={() => onSelect(id)}
-                    style={{
-                      height: 88,
-                      borderRadius: 10,
-                      borderWidth: 2,
-                      borderColor: active ? colors.accent : colors.border,
-                      backgroundColor: colors.surface2,
-                      overflow: "hidden",
-                    }}
-                  >
-                    {thumb ? (
-                      <Image
-                        source={{ uri: thumb }}
-                        resizeMode="cover"
-                        style={{ width: "100%", height: "100%" }}
-                      />
-                    ) : null}
-                  </Pressable>
-                  {active ? (
-                    <Text style={{ color: colors.foreground, fontSize: 12, textAlign: "center" }}>
-                      사용 중
-                    </Text>
-                  ) : (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`월페이퍼 ${index + 1} 지우기`}
-                      disabled={removing.isPending}
-                      onPress={() => removing.mutate(id)}
-                    >
-                      <Text
-                        style={{ color: colors.foregroundMuted, fontSize: 12, textAlign: "center" }}
-                      >
-                        지우기
-                      </Text>
-                    </Pressable>
-                  )}
-                </View>
-              );
-            })}
-          </View>
-        )}
+        <WallpaperGrid theme={theme} library={library} padding={16} />
       </SettingsCard>
     </SettingsSection>
   );

@@ -65,7 +65,7 @@ paseo plugin install /absolute/path/to/paseo-material-you
 
 ## 설정
 
-**설정 → 플러그인 → Material You**에서 바꿉니다.
+사이드바 위쪽의 **Material You**를 누르면 월페이퍼, 밝기, 배경을 바로 바꾸는 창이 뜹니다. 나머지는 그 창의 **자세한 설정**이나 **설정 → 플러그인 → Material You**에서 바꿉니다. 단추는 **설정 → 사이드바**에서 숨길 수 있습니다.
 
 | 설정 | 설명 |
 | --- | --- |
