@@ -63,15 +63,19 @@ const WATCH_MS = 1500;
 const SHELL = '[data-testid="wide-shell"]';
 const HIDDEN = '[aria-hidden="true"][style*="display: none"]';
 const SETTINGS = '[data-testid="settings-sidebar"]';
-const SHOWN_SETTINGS = `div:not([style*="display: none"])`;
-/** 설정이나 플러그인 페이지 바로 뒤에 숨겨진 화면 */
-const BEHIND = `${SHELL} :is(${HIDDEN}:not([${PAST}]):has(+ ${SHOWN_SETTINGS} ${SETTINGS}), [${BEHIND_PAGE}])`;
-const MODAL = `${SHELL} :is(${HIDDEN} + ${SHOWN_SETTINGS}:has(${SETTINGS}), [${PAGE}])`;
+/** 사이드바에서 연 플러그인의 화면. 설정과 달리 사이드바는 그대로 있고 작업 영역만 숨는다. */
+const SURFACE = '[data-testid="plugin-surface-body"]';
+const SHOWN = `div:not([style*="display: none"])`;
+const CLOSE = '[data-testid="settings-back-to-workspace"], [data-testid="plugin-surface-close"]';
+/** 설정이나 플러그인 화면 바로 뒤에 숨겨진 화면 */
+const BEHIND = `${SHELL} :is(${[SETTINGS, SURFACE].map((screen) => `${HIDDEN}:not([${PAST}]):has(+ ${SHOWN} ${screen})`).join(", ")}, [${BEHIND_PAGE}])`;
+const MODAL = `${SHELL} :is(${HIDDEN} + ${SHOWN}:has(${SETTINGS}, ${SURFACE}), [${PAGE}])`;
 /** 떠 있는 메뉴나 대화창. Esc는 이것부터 닫는다. */
 const OVERLAY = '[role="dialog"], [data-menu-surface]';
 /** 숨겨질 때 저마다 따로 숨는 것: 작업공간 화면과 왼쪽 사이드바 */
 const SLOT = `${SHELL} [data-testid="leading-region-slot"]`;
-const PARTS = `${SHELL} [data-testid^="workspace-deck-entry-"], ${SLOT}, ${SLOT} div:has([data-testid="agent-list-panel"])`;
+const DECK = '[data-testid^="workspace-deck-entry-"]';
+const PARTS = `${SHELL} ${DECK}, ${SLOT}, ${SLOT} div:has([data-testid="agent-list-panel"])`;
 
 /** 같은 값이면 쓰지 않는다. 다시 쓰기만 해도 브라우저가 스타일을 다시 계산한다. */
 const mark = (node: Node, name: string) => {
@@ -86,7 +90,9 @@ const cssString = (text: string) => `"${text.replace(/["\\]/g, "\\$&").replace(/
 
 export function modalCss(on: string): string {
   // `:has` 안에는 `:has`를 쓸 수 없어 설정 메뉴까지 바로 내려간다.
-  const open = `${on}:is(:has(${SHELL} ${HIDDEN} + ${SHOWN_SETTINGS} ${SETTINGS}), :has([${BEHIND_PAGE}]))`;
+  const settings = `${on}:is(:has(${SHELL} ${HIDDEN} + ${SHOWN} ${SETTINGS}), :has([${BEHIND_PAGE}]))`;
+  const open = `${on}:is(:has(${SHELL} ${HIDDEN} + ${SHOWN} ${SETTINGS}), :has(${SHELL} ${HIDDEN} + ${SHOWN} ${SURFACE}), :has([${BEHIND_PAGE}]))`;
+  const surface = `${on} ${SHELL} ${HIDDEN} + ${SHOWN} :has(> ${SURFACE})`;
   const opening = `${on}:not([${OPENED}])`;
   const rules = [
     `${on} ${BEHIND} { display: flex !important; }`,
@@ -96,7 +102,7 @@ export function modalCss(on: string): string {
     `${open} ${COMPOSER}[${DRAFT}] div[style*="flex-direction: column"]:empty::before { content: var(--my-live-text); color: var(--colors-foreground); }`,
     `${open} ${COMPOSER}[${HINT}] div[style*="flex-direction: column"]:empty::before { content: var(--my-live-text); color: var(--colors-foreground-extra-muted); }`,
     // 사이드바는 숨으면서 크기도 잃는다. 원래 폭을 지켜야 뒤의 터미널이 다시 맞춰지지 않는다.
-    `${open} ${SLOT}[${LIVE}], ${open} ${SLOT} [${LIVE}] { flex: none !important; width: var(--my-live-width) !important; height: 100% !important; }`,
+    `${settings} ${SLOT}[${LIVE}], ${settings} ${SLOT} [${LIVE}] { flex: none !important; width: var(--my-live-width) !important; height: 100% !important; }`,
     `${on} ${BEHIND}::after { content: ""; position: fixed; inset: 0; z-index: 5; background: ${SCRIM}; }`,
     `${on} ${MODAL} { position: fixed !important; inset: 0 !important; margin: auto; z-index: 20; box-sizing: border-box;
       width: min(1040px, calc(100vw - 96px)); height: min(720px, calc(100vh - 80px)); overflow: hidden;
@@ -104,6 +110,10 @@ export function modalCss(on: string): string {
     `@media (prefers-reduced-motion: no-preference) {
       ${opening} ${MODAL} { animation: material-you-modal 300ms ${ENTER}; }
       ${opening} ${BEHIND}::after { animation: material-you-fade 180ms ease-out; } }`,
+    // 창 안에서는 작업 영역을 감싸던 여백과 둥근 모서리가 필요 없다.
+    `${surface}, ${surface} > * { background-color: var(--colors-surface0) !important; }`,
+    `${surface} > ${SURFACE} { margin: 0 !important; border-radius: 0 !important; }`,
+    `${surface} > [data-testid="composer-dock-header"] { padding: 10px 10px 0 !important; }`,
     pagesCss(on),
   ];
   // 좁거나 낮은 창에서는 설정이 답답해지므로 원래대로 화면을 다 쓴다.
@@ -130,7 +140,7 @@ export function createSettingsModal(): SettingsModal {
    * 누르기 직전처럼 화면이 멈춰 있는 때(`settled`)에만 표시를 거둔다.
    */
   const remember = (settled: boolean) => {
-    if (!enabled || document.querySelector(`${SHELL} ${SHOWN_SETTINGS} ${SETTINGS}, [${BEHIND_PAGE}]`)) return;
+    if (!enabled || document.querySelector(`${SHELL} ${SHOWN} :is(${SETTINGS}, ${SURFACE}), [${BEHIND_PAGE}]`)) return;
     // 재고 쓰기를 번갈아 하면 그때마다 배치를 다시 계산하므로 먼저 모두 잰다.
     const parts = Array.from(document.querySelectorAll(PARTS), (part) => ({ part, width: part.offsetWidth }));
     if (!parts.some(({ width }) => width > 0)) return;
@@ -155,7 +165,7 @@ export function createSettingsModal(): SettingsModal {
   /** 뒤에 비치는 터미널이 초점을 쥐고 있으면 설정에서 친 글자가 그리로 들어간다. */
   const release = () => {
     // 설정이 화면에 없으면 뒤로 물러난 화면도 없다.
-    if (!document.querySelector(`${SETTINGS}, [${BEHIND_PAGE}]`)) return;
+    if (!document.querySelector(`${SETTINGS}, ${SURFACE}, [${BEHIND_PAGE}]`)) return;
     const behind = enabled ? document.querySelector(BEHIND) : null;
     if (behind?.contains(document.activeElement)) document.activeElement?.blur();
   };
@@ -192,28 +202,33 @@ export function createSettingsModal(): SettingsModal {
     const idle = watchUntil === 0;
     watchUntil = Date.now() + WATCH_MS;
     if (!idle) return;
-    for (const entry of Array.from(document.querySelectorAll(`${SHELL} [data-testid^="workspace-deck-entry-"][${LIVE}]`))) {
+    for (const entry of Array.from(document.querySelectorAll(`${SHELL} ${DECK}[${LIVE}]`))) {
       freezes.observe(entry, { attributes: true, attributeFilter: ["style"], subtree: true });
     }
     follow();
   };
+
+  const closeWindow = () => document.querySelector(`${MODAL} :is(${CLOSE})`)?.click();
 
   const onClick = (event: ModalEvent) => {
     remember(true);
     watchFreezes();
     if (!enabled) return;
     const behind = document.querySelector(BEHIND);
-    if (pages.press(event.target as never, behind as never)) {
+    if (pages.press(event.target as never, (document.querySelector(SETTINGS) ? behind : null) as never)) {
       event.preventDefault();
       event.stopPropagation();
     } else if (behind && event.target.matches?.(BEHIND) && !pages.close()) {
-      document.querySelector(`${MODAL} [data-testid="settings-back-to-workspace"]`)?.click();
+      closeWindow();
     }
   };
   const typing = ({ key, ctrlKey, metaKey, altKey }: ModalEvent) =>
     !ctrlKey && !metaKey && !altKey && (key?.length === 1 || key === "Backspace" || key === "Process" || !!key?.startsWith("Arrow"));
   const onKey = (event: ModalEvent) => {
-    if (enabled && event.key === "Escape" && !document.querySelector(OVERLAY)) pages.close();
+    if (enabled && event.key === "Escape" && !document.querySelector(OVERLAY)) {
+      // 설정은 Paseo가 스스로 닫는다.
+      if (!pages.close() && document.querySelector(`${MODAL} ${SURFACE}`)) closeWindow();
+    }
     // 글자를 칠 때마다 입력창을 다시 재고 계산하지 않는다. 설정은 글자 하나로는 열리지 않는다.
     if (!typing(event)) {
       remember(true);
