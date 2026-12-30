@@ -18,7 +18,9 @@ export const PLUGIN = '[data-testid="sidebar-nav-scroll"] [data-testid^="plugin-
 export const FOOTER_PLUGIN = `[data-testid="sidebar-footer"] [data-testid^="plugin-sidebar-footer-"]:not(${TOOLS} *)`;
 /** 플러그인이 목록 대신 그리는 화면 */
 export const VIEW = '[data-testid="plugin-sidebar-view"]';
-export const PROJECT = '[data-testid^="sidebar-project-row-"]';
+/** 목록을 묶는 머리글. 프로젝트 말고도 프로젝트 없이 만든 것과 상태별 묶음이 같은 모양의 줄을 쓴다. */
+export const PROJECT =
+  ':is([data-testid^="sidebar-project-row-"], [data-testid="sidebar-no-project-group-header"], [data-testid^="sidebar-status-group-"]:not([data-testid*="-rows-"], [data-testid*="-show-more-"]))';
 /** 막대에서 점 대신 보일 이름의 첫 글자. rail.ts가 상태 표시에 단다. */
 export const INITIAL = "data-my-initial";
 export const WORKSPACE = '[data-testid^="sidebar-workspace-row-"]';
@@ -78,6 +80,7 @@ export function railCss(on: string): string {
       id("sidebar-top-scrim"),
       id("left-sidebar-resize-handle"),
       starts("sidebar-project-new-worktree-"),
+      id("sidebar-no-project-new-workspace"),
       id("sidebar-group-chevron"),
       '[role="alert"]',
     )} { display: none !important; }`,
@@ -99,8 +102,11 @@ export function railCss(on: string): string {
     `${opened("plugins")} ${plugins} { visibility: visible; ${popIn} }`,
 
     // 목록의 좌우 여백이 막대보다 넓게 잡혀 있어, 줄을 조금 넓혀 아이콘을 막대 가운데에 맞춘다.
-    `${at(PROJECT, WORKSPACE)} { overflow: hidden; margin-left: -3px !important; margin-right: -4px !important; padding-left: 7px !important; }`,
+    `${at(PROJECT, WORKSPACE)} { overflow: hidden; margin-left: -3px !important; margin-right: -4px !important; padding-left: 7px !important; border-radius: ${SHAPE.large}px; }`,
     `${at(`${PROJECT} > div`, `${WORKSPACE} > div`)} { flex: none !important; width: 240px !important; }`,
+
+    // 고정 묶음의 머리글은 글자뿐이라 자리만 남긴다.
+    `${at(starts("sidebar-pinned-section-header"))} { visibility: hidden; }`,
 
     // 쉬는 워크스페이스는 모두 같은 점이라 이름의 첫 글자로 구별한다. 새 소식이 있으면 점을 귀퉁이에 남긴다.
     `${at(`${status("done")}[${INITIAL}]`, `${status("attention")}[${INITIAL}]`)} { position: relative; overflow: visible; }`,

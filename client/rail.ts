@@ -196,7 +196,7 @@ function markRail(document: RailGlobals["document"]): void {
     name(item, item.getAttribute("aria-label") ?? item.textContent);
   }
   for (const project of Array.from(panel?.querySelectorAll(PROJECT) ?? [])) {
-    name(project, project.closest('[role="group"]')?.getAttribute("aria-label"));
+    name(project, project.closest('[role="group"]')?.getAttribute("aria-label") ?? project.textContent?.trim());
   }
 }
 
