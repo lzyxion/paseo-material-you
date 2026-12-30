@@ -25,13 +25,17 @@ export const PROJECT =
 export const WORKSPACE = '[data-testid^="sidebar-workspace-row-"]';
 /** 워크스페이스가 없는 프로젝트에 대신 놓이는 "새 워크스페이스" 줄 */
 export const NEW_ROW = '[data-testid^="sidebar-project-new-workspace-row-"]';
-/** 사용량을 아래쪽 도구에서 띄우는 거리. 접었을 때와 펼쳤을 때 같다. */
-export const USAGE_RAISE = 8;
+/** 막대에서 사용량을 아래쪽 단추에서 띄우는 거리 */
+const USAGE_RAISE = 8;
 
 export const WIDTH = 40;
 /** 사용량 고리와 그 아래 숫자의 높이. 펼쳤을 때의 줄 높이에 가깝도록 작게 잡는다. */
 const RING = 20;
 const NUMBER = 11;
+/** 고리 하나와 숫자, 그 아래 틈까지의 높이. 펼친 사이드바의 사용량 줄도 이 간격을 따른다. */
+export const USAGE_PITCH = RING + NUMBER + 4;
+/** 펼친 사이드바의 사용량을 띄우는 거리. 접고 펼 때 제공자 아이콘이 위아래로 움직이지 않는 값이다. */
+export const USAGE_WIDE_RAISE = USAGE_RAISE + 28;
 /** 고리 아래의 숫자가 들어갈 여백. 펼친 사이드바의 사용량과 가장 가까운 자리에 두려고 그 이상은 띄우지 않는다. */
 const LIFT = `${NUMBER + 1 + USAGE_RAISE}px`;
 const TOOL_SIZE = 32;
@@ -138,7 +142,7 @@ export function railCss(on: string): string {
     `${at(footerBox)} { padding-left: 0 !important; padding-right: 0 !important; }`,
     `${at(usageRow, usage, `${usage} > div`, `${usage} > div > div:not([data-testid])`)} { flex: none !important; flex-wrap: nowrap !important; height: auto !important; max-height: none !important; overflow: visible !important; align-items: center; }`,
     `${at(usage)} { align-self: center; width: ${WIDTH}px !important; padding: 0 !important; background: none !important; }`,
-    `${at(`${usage} > div`, `${usage} > div > div:not([data-testid])`)} { flex-direction: column !important; width: ${WIDTH}px !important; gap: ${NUMBER + 4}px !important; }`,
+    `${at(`${usage} > div`, `${usage} > div > div:not([data-testid])`)} { flex-direction: column !important; width: ${WIDTH}px !important; gap: ${USAGE_PITCH - RING}px !important; }`,
     `${at(usageRow)} { margin-bottom: ${LIFT}; }`,
     `${at(source)} { flex: none; margin: 0 !important; width: ${RING}px !important; height: ${RING}px !important; align-items: center !important; justify-content: center !important; }`,
     `${at(`${source} svg`)} { transform: scale(0.8); }`,

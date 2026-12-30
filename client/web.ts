@@ -286,6 +286,7 @@ function css(look: Look, roles: Roles, url: string | null): string {
       // 작업 화면을 감싼 판만 비운다. 설정 같은 다른 화면은 불투명하게 남는다.
       `${shell} :has([data-testid="workspace-shell"]), ${shell} [data-testid="workspace-shell"] { background-color: transparent !important; }`,
       `${pane} { --colors-surface0: transparent; ${tint("--my-surface0")} }`,
+      ...newWorkspaceRules(),
     );
   } else if (look.tiles) {
     // 사진이 없으면 칸 사이로 사이드바와 같은 바탕이 보여야 칸이 떠 보인다.
@@ -308,6 +309,33 @@ function css(look: Look, roles: Roles, url: string | null): string {
   rules.push(motionCss(on), modalCss(on));
   return rules.join("\n");
 
+  /** 새 워크스페이스 화면도 작업 영역처럼 배경 사진이 비치는 칸으로 그린다. */
+  function newWorkspaceRules(): string[] {
+    const title = '[data-testid="new-workspace-header"]';
+    const screen = `${shell} :has(> ${title})`;
+    const edge = look.tiles ? GAP / 2 : 0;
+    const rim = hug ? RIM : 0;
+    const radius = look.tiles ? RADIUS : hug ? RADIUS + edge : 0;
+    return [
+      `${shell} :has(${title}) { background-color: transparent !important; }`,
+      `${screen} { isolation: isolate; clip-path: inset(0); }`,
+      `${shell} ${title} { background-color: ${sidebarFace} !important; }`,
+      `${shell} ${title} [data-testid="screen-header-row"] { border-bottom-color: transparent; }`,
+      `${screen} > ${title} + div { margin: ${edge}px ${2 * edge}px ${2 * edge + rim}px; border-radius: ${radius}px; overflow: hidden; background-color: ${paneFace}; }`,
+      // 설정 창이 떠 있는 동안 Paseo가 이 제목 줄에 접기 단추를 하나 더 그린다.
+      `${shell} [aria-hidden="true"] ${title} [data-testid="menu-button"] { visibility: hidden; }`,
+      hug ? `${screen}::after { ${holeFrame(0)} }` : "",
+    ];
+  }
+
+  /** 작업 영역 둘레의 판. 구멍 하나를 뺀 나머지를 그림자로 칠하고, 이미 판이 있는 쪽(위와 사이드바)으로 번지는 것은 잘라낸다. */
+  function holeFrame(right: number): string {
+    const curve = RADIUS + (look.tiles ? GAP / 2 : 0);
+    return `content: ""; position: absolute; inset: ${TITLE}px ${right}px ${RIM}px 0; pointer-events: none;
+      clip-path: inset(0 ${-right}px ${-RIM}px 0); border-radius: ${curve}px;
+      box-shadow: 0 0 0 ${curve}px ${sidebarFace};`;
+  }
+
   /** 두 사이드바와 제목 줄을 한 판으로 잇고, 작업 영역은 네 모서리가 둥근 구멍으로 남긴다. */
   function hugRules(): string[] {
     const edge = look.tiles ? GAP / 2 : 0;
@@ -323,16 +351,12 @@ function css(look: Look, roles: Roles, url: string | null): string {
     const titledPane = `${pane}:has(${title})`;
     // 플러그인 화면과 예약처럼 작업 영역을 통째로 쓰는 화면
     const page = `${shell} :has(> ${title} + div):not([data-testid="workspace-shell"] *, [data-my-page], [data-my-page] *)`;
-    // 구멍 하나를 뺀 나머지를 그림자로 칠한다. 이미 판이 있는 쪽(위와 사이드바)으로 번지는 것은 잘라낸다.
-    const frame = (right: number) => `content: ""; position: absolute; inset: ${TITLE}px ${right}px ${RIM}px 0; pointer-events: none;
-      clip-path: inset(0 ${-right}px ${-RIM}px 0); border-radius: ${curve}px;
-      box-shadow: 0 0 0 ${curve}px ${sidebarFace};`;
     return [
       `${sidebar} { clip-path: none; }`,
       `${canvas} { isolation: isolate; clip-path: inset(0); padding: ${edge}px; }`,
       `${canvas}:has(${title}) { padding: 0 ${RIM + edge}px ${RIM + edge}px ${edge}px; }`,
       `${canvas}:has(${title})::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: ${TITLE}px; background: ${sidebarFace}; }`,
-      `${canvas}:has(${title})::after { ${frame(RIM)} }`,
+      `${canvas}:has(${title})::after { ${holeFrame(RIM)} }`,
       `${canvas} ${title} { background-color: transparent !important; clip-path: none; }`,
       `${canvas} ${title} [data-testid="screen-header-row"] { border-bottom-color: transparent; }`,
 
@@ -355,7 +379,7 @@ function css(look: Look, roles: Roles, url: string | null): string {
       `${docked}:has(${title})::after { content: none; }`,
       `${center} { padding: ${edge}px; }`,
       `${docked}:has(${title}) :has(+ * ${panel}) { padding: 0 ${edge}px ${RIM + edge}px; }`,
-      `${docked}:has(${title}) :has(+ * ${panel})::after { ${frame(0)} }`,
+      `${docked}:has(${title}) :has(+ * ${panel})::after { ${holeFrame(0)} }`,
       `${explorer} { clip-path: none; background: ${sidebarFace} !important; }`,
       `${canvas}:has(${title}) ${panel} { background: linear-gradient(transparent ${TITLE}px, ${sidebarFace} ${TITLE}px) !important; }`,
       `${canvas}:has(${title}) ${panel} [data-testid="workspace-explorer-sidebar"] > :first-child [data-testid="workspace-tabs-row"] { border-bottom-color: transparent; }`,
