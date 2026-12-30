@@ -68,8 +68,8 @@ const SETTINGS = '[data-testid="settings-sidebar"]';
 const SURFACE = '[data-testid="plugin-surface-body"]';
 const SHOWN = `div:not([style*="display: none"])`;
 const CLOSE = '[data-testid="settings-back-to-workspace"], [data-testid="plugin-surface-close"]';
-/** 설정이나 플러그인 화면 바로 뒤에 숨겨진 화면 */
-const BEHIND = `${SHELL} :is(${[SETTINGS, SURFACE].map((screen) => `${HIDDEN}:not([${PAST}], [${WINDOW}]):has(+ ${SHOWN} ${screen})`).join(", ")}, [${BEHIND_PAGE}], [${BACKDROP}])`;
+/** 설정이나 플러그인 화면 바로 뒤에 숨겨진 화면. 세부 설정은 설정 위에 쌓이므로 그때 숨은 설정 화면은 뺀다. */
+const BEHIND = `${SHELL} :is(${[SETTINGS, SURFACE].map((screen) => `${HIDDEN}:not([${PAST}], [${WINDOW}]):not(:has(${SETTINGS})):has(+ ${SHOWN} ${screen})`).join(", ")}, [${BEHIND_PAGE}], [${BACKDROP}])`;
 const MODAL = `${SHELL} :is(${HIDDEN} + ${SHOWN}:has(${SETTINGS}, ${SURFACE}), [${PAGE}], [${WINDOW}])`;
 /** 떠 있는 메뉴나 대화창. Esc는 이것부터 닫는다. */
 const OVERLAY = '[role="dialog"], [data-menu-surface]';
