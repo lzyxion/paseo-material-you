@@ -114,12 +114,6 @@ export function createStudio(openSettings: () => void) {
           <>
             <View style={row}>
               {chip({
-                label: "바탕화면 따르기",
-                icon: "Monitor",
-                active: values.source === "windows",
-                onPress: () => save({ source: "windows" }),
-              })}
-              {chip({
                 label: library.adding ? "등록 중" : "이미지 등록",
                 icon: "ImagePlus",
                 disabled: !canPickImages || library.busy,
