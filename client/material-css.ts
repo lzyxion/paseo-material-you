@@ -33,7 +33,13 @@ export function materialCss(on: string, roles: Roles): string {
   // 화면이 뒤로 숨으면 Paseo가 글 입력 부분을 비우므로, 늘 남아 있는 첨부 단추로 찾는다.
   const stop = `${id("message-input-root")} [role="button"] > div`;
   const composer = `${id("message-input-root")} > div > div > div:has(${id("message-input-attach-button")})`;
-  const split = `div:has(> ${id("changes-primary-cta")})`;
+  // 제목 줄의 단추 묶음: Git 작업, 에디터에서 열기, 스크립트. 앞 단추의 이름 뒤에 붙는 것이 펼침 단추다.
+  const splits = [
+    { first: "changes-primary-cta", caret: "changes-primary-cta-caret" },
+    { first: "workspace-open-in-editor-primary", caret: "workspace-open-in-editor-caret" },
+    { first: "workspace-scripts-button" },
+  ].map(({ first, caret }) => ({ box: `div:has(> ${id(first)})`, first: id(first), caret: caret && id(caret) }));
+  const gitMenu = id("changes-actions-menu-trigger");
   const callout = `${starts("worktree-setup-callout-")}[role="alert"]`;
   const markdown = "[data-paseo-markdown-image-sources]";
   const codeBlock = '[data-paseo-markdown-tag="pre"]';
@@ -124,11 +130,17 @@ export function materialCss(on: string, roles: Roles): string {
     `${at(`${starts("sidebar-workspace-checkbox-")} svg *`)} { stroke: var(--md-on-primary) !important; }`,
 
     // 제목 줄의 단추: 이어 붙인 단추(split button). 맞닿은 모서리만 작게 남긴다.
-    `${at(split)} { border-color: transparent !important; gap: 2px; overflow: visible !important; }`,
-    `${at(`${split} > [role="button"]`, `${split} ${id("changes-primary-cta-caret")}`)} { height: 26px; border: 0 !important; background-color: var(--md-secondary-container) !important;
+    `${at(...splits.map(({ box }) => box))} { border-color: transparent !important; gap: 2px; overflow: visible !important; }`,
+    `${at(gitMenu, ...splits.flatMap(({ box, first, caret }) => [`${box} > ${first}`, ...(caret ? [`${box} ${caret}`] : [])]))} { height: 26px; border: 0 !important; background-color: var(--md-secondary-container) !important;
       --colors-foreground: var(--md-on-secondary-container); --colors-foreground-muted: var(--md-on-secondary-container); }`,
-    `${at(`${split} ${id("changes-primary-cta")}:not(:only-child)`)} { border-radius: 13px 4px 4px 13px !important; }`,
-    `${at(`${split} ${id("changes-primary-cta-caret")}`)} { border-radius: 4px 13px 13px 4px !important; }`,
+    ...splits.flatMap(({ box, first, caret }) =>
+      caret
+        ? [
+            `${at(`${box} ${first}:not(:only-child)`)} { border-radius: 13px 4px 4px 13px !important; }`,
+            `${at(`${box} ${caret}`)} { border-radius: 4px 13px 13px 4px !important; }`,
+          ]
+        : [],
+    ),
 
     // 사이드바의 안내는 떠 있는 카드
     `${at(callout)} { width: auto !important; margin: 8px; border: 0 !important; border-radius: ${SHAPE.large}px; background-color: var(--md-surface-container-high) !important; }`,
