@@ -13,7 +13,7 @@ export const LEVEL2 = "0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px 2px rgba(0, 0, 0,
 export const LEVEL3 = "0 1px 3px rgba(0, 0, 0, 0.3), 0 4px 8px 3px rgba(0, 0, 0, 0.15)";
 /** 설정과 사용량 화면의 카드. touch.ts가 단다. */
 export const CARD_ATTRIBUTE = "data-my-card";
-export const SETTINGS_PANE = ':is([data-testid="settings-detail-pane"], [data-my-page])';
+export const SETTINGS_PANE = ':is([data-testid="settings-detail-pane"], [data-my-page], [data-my-window])';
 const PLUGIN_ITEM = '[data-testid^="plugin-sidebar-"][role="button"]';
 export const USAGE_DIALOG = '[data-testid="usage-modal-layer"] [role="dialog"]';
 

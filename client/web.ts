@@ -350,7 +350,7 @@ function css(look: Look, roles: Roles, url: string | null): string {
     // 칸이 하나면 제목 줄이 칸 안에 있다. 그때는 칸의 판을 제목 줄 아래에서 시작하게 따로 그린다.
     const titledPane = `${pane}:has(${title})`;
     // 플러그인 화면과 예약처럼 작업 영역을 통째로 쓰는 화면
-    const page = `${shell} :has(> ${title} + div):not([data-testid="workspace-shell"] *, [data-my-page], [data-my-page] *)`;
+    const page = `${shell} :has(> ${title} + div):not([data-testid="workspace-shell"] *, [data-my-page], [data-my-page] *, [data-my-window] *)`;
     return [
       `${sidebar} { clip-path: none; }`,
       `${canvas} { isolation: isolate; clip-path: inset(0); padding: ${edge}px; }`,

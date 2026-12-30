@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import { ENTER, LEVEL3, SCRIM, SHAPE } from "./material-css";
 import { BEHIND_PAGE, createModalPages, OPENED, PAGE, PAST, pagesBaseCss, pagesCss, ROOMY } from "./modal-pages";
+import { BACKDROP, createModalWindows, WINDOW, windowsBaseCss, windowsCss } from "./modal-windows";
 
 // Paseo는 설정을 열 때 작업 화면을 없애지 않고 숨겨 둔다. 그 화면을 다시 보이게 하고 설정을 가운데 창으로 줄인다.
 // 여닫는 순간 전체화면이 비치지 않도록, 열렸는지는 CSS가 화면 구조로 직접 알아낸다.
@@ -68,8 +69,8 @@ const SURFACE = '[data-testid="plugin-surface-body"]';
 const SHOWN = `div:not([style*="display: none"])`;
 const CLOSE = '[data-testid="settings-back-to-workspace"], [data-testid="plugin-surface-close"]';
 /** 설정이나 플러그인 화면 바로 뒤에 숨겨진 화면 */
-const BEHIND = `${SHELL} :is(${[SETTINGS, SURFACE].map((screen) => `${HIDDEN}:not([${PAST}]):has(+ ${SHOWN} ${screen})`).join(", ")}, [${BEHIND_PAGE}])`;
-const MODAL = `${SHELL} :is(${HIDDEN} + ${SHOWN}:has(${SETTINGS}, ${SURFACE}), [${PAGE}])`;
+const BEHIND = `${SHELL} :is(${[SETTINGS, SURFACE].map((screen) => `${HIDDEN}:not([${PAST}], [${WINDOW}]):has(+ ${SHOWN} ${screen})`).join(", ")}, [${BEHIND_PAGE}], [${BACKDROP}])`;
+const MODAL = `${SHELL} :is(${HIDDEN} + ${SHOWN}:has(${SETTINGS}, ${SURFACE}), [${PAGE}], [${WINDOW}])`;
 /** 떠 있는 메뉴나 대화창. Esc는 이것부터 닫는다. */
 const OVERLAY = '[role="dialog"], [data-menu-surface]';
 /** 숨겨질 때 저마다 따로 숨는 것: 작업공간 화면과 왼쪽 사이드바 */
@@ -91,7 +92,7 @@ const cssString = (text: string) => `"${text.replace(/["\\]/g, "\\$&").replace(/
 export function modalCss(on: string): string {
   // `:has` 안에는 `:has`를 쓸 수 없어 설정 메뉴까지 바로 내려간다.
   const settings = `${on}:is(:has(${SHELL} ${HIDDEN} + ${SHOWN} ${SETTINGS}), :has([${BEHIND_PAGE}]))`;
-  const open = `${on}:is(:has(${SHELL} ${HIDDEN} + ${SHOWN} ${SETTINGS}), :has(${SHELL} ${HIDDEN} + ${SHOWN} ${SURFACE}), :has([${BEHIND_PAGE}]))`;
+  const open = `${on}:is(:has(${SHELL} ${HIDDEN} + ${SHOWN} ${SETTINGS}), :has(${SHELL} ${HIDDEN} + ${SHOWN} ${SURFACE}), :has([${BEHIND_PAGE}]), :has([${BACKDROP}]))`;
   const surface = `${on} ${SHELL} ${HIDDEN} + ${SHOWN} :has(> ${SURFACE})`;
   const opening = `${on}:not([${OPENED}])`;
   const rules = [
@@ -115,10 +116,12 @@ export function modalCss(on: string): string {
     `${surface} > ${SURFACE} { margin: 0 !important; border-radius: 0 !important; }`,
     `${surface} > [data-testid="composer-dock-header"] { padding: 10px 10px 0 !important; }`,
     pagesCss(on),
+    windowsCss(on),
   ];
   // 좁거나 낮은 창에서는 설정이 답답해지므로 원래대로 화면을 다 쓴다.
   // 폭은 잰 요소만 쓴다. 자식에게 물려주면 폭이 바뀔 때마다 대화 전체를 다시 계산한다.
   return `${pagesBaseCss}
+    ${windowsBaseCss}
     @property --my-live-width { syntax: "<length>"; inherits: false; initial-value: 0px; }
     @keyframes material-you-modal { from { opacity: 0; transform: translateY(24px) scale(0.96); } }
     @media ${ROOMY} { ${rules.join("\n")} }`;
@@ -133,6 +136,7 @@ export function createSettingsModal(): SettingsModal {
   if (!web) return { update() {}, dispose() {} };
   const { document } = web;
   const pages = createModalPages();
+  const windows = createModalWindows();
   let enabled = false;
 
   /**
@@ -140,7 +144,7 @@ export function createSettingsModal(): SettingsModal {
    * 누르기 직전처럼 화면이 멈춰 있는 때(`settled`)에만 표시를 거둔다.
    */
   const remember = (settled: boolean) => {
-    if (!enabled || document.querySelector(`${SHELL} ${SHOWN} :is(${SETTINGS}, ${SURFACE}), [${BEHIND_PAGE}]`)) return;
+    if (!enabled || document.querySelector(`${SHELL} ${SHOWN} :is(${SETTINGS}, ${SURFACE}), [${BEHIND_PAGE}], [${BACKDROP}]`)) return;
     // 재고 쓰기를 번갈아 하면 그때마다 배치를 다시 계산하므로 먼저 모두 잰다.
     const parts = Array.from(document.querySelectorAll(PARTS), (part) => ({ part, width: part.offsetWidth }));
     if (!parts.some(({ width }) => width > 0)) return;
@@ -165,7 +169,7 @@ export function createSettingsModal(): SettingsModal {
   /** 뒤에 비치는 터미널이 초점을 쥐고 있으면 설정에서 친 글자가 그리로 들어간다. */
   const release = () => {
     // 설정이 화면에 없으면 뒤로 물러난 화면도 없다.
-    if (!document.querySelector(`${SETTINGS}, ${SURFACE}, [${BEHIND_PAGE}]`)) return;
+    if (!document.querySelector(`${SETTINGS}, ${SURFACE}, [${BEHIND_PAGE}], [${BACKDROP}]`)) return;
     const behind = enabled ? document.querySelector(BEHIND) : null;
     if (behind?.contains(document.activeElement)) document.activeElement?.blur();
   };
@@ -215,10 +219,13 @@ export function createSettingsModal(): SettingsModal {
     watchFreezes();
     if (!enabled) return;
     const behind = document.querySelector(BEHIND);
-    if (pages.press(event.target as never, (document.querySelector(SETTINGS) ? behind : null) as never)) {
+    if (
+      windows.press(event.target as never) ||
+      pages.press(event.target as never, (document.querySelector(SETTINGS) ? behind : null) as never)
+    ) {
       event.preventDefault();
       event.stopPropagation();
-    } else if (behind && event.target.matches?.(BEHIND) && !pages.close()) {
+    } else if (behind && event.target.matches?.(BEHIND) && !pages.close() && !windows.close()) {
       closeWindow();
     }
   };
@@ -227,7 +234,7 @@ export function createSettingsModal(): SettingsModal {
   const onKey = (event: ModalEvent) => {
     if (enabled && event.key === "Escape" && !document.querySelector(OVERLAY)) {
       // 설정은 Paseo가 스스로 닫는다.
-      if (!pages.close() && document.querySelector(`${MODAL} ${SURFACE}`)) closeWindow();
+      if (!pages.close() && !windows.close() && document.querySelector(`${MODAL} ${SURFACE}`)) closeWindow();
     }
     // 글자를 칠 때마다 입력창을 다시 재고 계산하지 않는다. 설정은 글자 하나로는 열리지 않는다.
     if (!typing(event)) {
@@ -248,14 +255,20 @@ export function createSettingsModal(): SettingsModal {
   return {
     update(next) {
       enabled = next;
-      if (enabled) pages.check();
-      else pages.dispose();
+      if (enabled) {
+        pages.check();
+        windows.check();
+      } else {
+        pages.dispose();
+        windows.dispose();
+      }
       remember(false);
       release();
     },
     dispose() {
       enabled = false;
       pages.dispose();
+      windows.dispose();
       stopWatching();
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("keydown", onKey, true);

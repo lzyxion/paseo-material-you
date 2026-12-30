@@ -31,7 +31,7 @@ const web = Platform.OS === "web" ? (globalThis as unknown as MarkGlobals) : nul
 /** `:has()` 안에 쓰인 것. 이와 상관없는 요소가 들고 나는 것은 지나친다. */
 const RELEVANT = "[data-testid], [data-my-more], [data-prompt-text], input, svg, img";
 /** `:has()` 안에 쓰인 속성. 숨은 화면은 `aria-hidden`과 `style`이 함께 바뀌므로 앞의 것만 본다. */
-const ATTRIBUTES = ["data-testid", "aria-hidden", "aria-selected", "data-my-behind"];
+const ATTRIBUTES = ["data-testid", "aria-hidden", "aria-selected", "data-my-behind", "data-my-backdrop"];
 
 /**
  * 글 편집기의 안쪽. 편집기는 여기에 속성만 달려도 내용을 다시 그린다. 그러면 표시를 또 달게 되어,
