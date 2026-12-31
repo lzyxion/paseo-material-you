@@ -27,6 +27,7 @@ interface El {
   parentElement: El | null;
   children: ArrayLike<El>;
   style: { cssText: string };
+  scrollTop: number;
   getAttribute(name: string): string | null;
   setAttribute(name: string, value: string): void;
   removeAttribute(name: string): void;
@@ -34,8 +35,10 @@ interface El {
   querySelector(selector: string): El | null;
   querySelectorAll(selector: string): ArrayLike<El>;
   closest(selector: string): El | null;
+  contains(node: El): boolean;
   cloneNode(deep: true): El;
   append(child: El): void;
+  prepend(child: El): void;
   remove(): void;
   animate(frames: Frame[], timing: Timing): Motion;
 }
@@ -49,9 +52,11 @@ interface MotionGlobals {
     body: El;
     querySelector(selector: string): El | null;
     querySelectorAll(selector: string): ArrayLike<El>;
+    addEventListener(type: "scroll", listener: (event: { target: El }) => void, capture: true): void;
+    removeEventListener(type: "scroll", listener: (event: { target: El }) => void, capture: true): void;
   };
   matchMedia(query: string): { matches: boolean };
-  getComputedStyle(node: El, pseudoElement: string): { content: string; width: string };
+  getComputedStyle(node: El, pseudoElement?: string): { content: string; width: string; clipPath: string };
   ResizeObserver: new (callback: () => void) => Observer;
 }
 interface Rect {
@@ -85,6 +90,10 @@ const SLIDE_ATTRIBUTE = "data-material-you-slide";
 /** 사이드바 자리에 다는 표시. 이름이 루트와 같으면 `> div` 규칙 때문에 화면의 모든 `div`를 다시 계산한다. */
 const SLOT_SLIDE = "data-my-slide";
 const GHOST = "data-my-ghost";
+/** 닫힌 탐색기의 사본. 제목 줄과 한 띠로 이어져 있었으면 값이 `band`다. */
+const EXPLORER_GHOST = "data-my-explorer-ghost";
+const EXPLORER = '[data-testid="file-explorer-panel"]';
+const HEAVY = "iframe, webview, video, audio, object, embed";
 /** 넓은 판이 한 프레임에 너무 멀리 뛰지 않을 만큼 */
 export const MOVE_MS = 260;
 const ENTER_MS = 220;
@@ -150,6 +159,8 @@ export function motionCss(on: string): string {
     `${slide} [data-testid="workspace-shell"] { clip-path: none; }`,
     `${slide} [data-testid="dock-divider-right"], ${slide} [data-testid="left-sidebar-resize-handle"] { opacity: 0; }`,
     `[${GHOST}] { background: color-mix(in srgb, var(--my-surface0, transparent) 90%, transparent); border-radius: ${SHAPE.large}px; }`,
+    `[${EXPLORER_GHOST}] { background: var(--colors-surface-sidebar) !important; }`,
+    `[${EXPLORER_GHOST}="band"] [data-testid="workspace-tabs-row"] { border-bottom-color: transparent; }`,
     `@keyframes material-you-pop { from { opacity: 0; translate: -8px 0; } }`,
     `@keyframes material-you-fade { from { opacity: 0; } }`,
     `${still} { ${on} [data-testid="split-drop-preview"] {
@@ -203,6 +214,12 @@ export function createMotion(railAttribute: string): MotionEngine {
   let from: { shot: Snapshot; until: number } | null = null;
   let running: Motion[] = [];
   let watched = new Set<El>();
+  let explorerGhost: El | null = null;
+  /** 탐색기 안의 스크롤 자리. 닫힌 뒤에는 0으로 읽혀서 미리 적어 둔다. */
+  const scrolled = new WeakMap<El, number>();
+  const onScroll = ({ target }: { target: El }) => {
+    if (last?.explorer?.el.contains(target)) scrolled.set(target, target.scrollTop);
+  };
 
   function snapshot(): Snapshot | null {
     const canvas = Array.from(document.querySelectorAll(`${SHELL} [data-testid="workspace-shell"]`))
@@ -217,7 +234,7 @@ export function createMotion(railAttribute: string): MotionEngine {
     const header = Array.from(canvas.el.querySelectorAll(HEADER)).find((el) => el.offsetHeight > 0);
     const side = place(document.querySelector(`${SHELL} [data-testid="agent-list-panel"]`));
     const explorer = place(
-      Array.from(document.querySelectorAll(`${SHELL} [data-testid="file-explorer-panel"]`)).find(
+      Array.from(document.querySelectorAll(`${SHELL} ${EXPLORER}`)).find(
         (el) => el.offsetHeight > 0,
       ),
     );
@@ -252,6 +269,8 @@ export function createMotion(railAttribute: string): MotionEngine {
   const stop = () => {
     for (const motion of running) motion.cancel();
     running = [];
+    explorerGhost?.remove();
+    explorerGhost = null;
   };
 
   /** 판은 옛 자리에서 새 자리로 늘이고, 안쪽은 거꾸로 되돌려 글자가 찌그러지지 않게 한다. */
@@ -340,10 +359,10 @@ export function createMotion(railAttribute: string): MotionEngine {
   }
 
   /**
-   * 제목 줄의 바탕과 둥근 구멍. 오른쪽 끝을 붙들고 늘여, 왼쪽 끝이 사이드바와 칸을 따라가게 한다.
+   * 제목 줄의 바탕과 둥근 구멍. 왼쪽 끝은 사이드바를, 오른쪽 끝은 탐색기를 따라가게 늘인다.
    * 구멍은 탐색기가 있으면 작업 영역 안쪽의 상자에 그려지므로 칸에서 거슬러 올라가며 찾는다.
    */
-  function moveFrame({ canvas, panes }: Snapshot, shift: number) {
+  function moveFrame({ canvas, panes }: Snapshot, left: number, right: number) {
     const boxes: El[] = [];
     for (let el = [...panes.values()][0]?.el.parentElement; el && el !== canvas.el; el = el.parentElement) boxes.push(el);
     for (const el of [...boxes, canvas.el]) {
@@ -352,20 +371,57 @@ export function createMotion(railAttribute: string): MotionEngine {
         const wide = Number.parseFloat(width);
         if (content === "none" || !(wide > 0)) continue;
         // 소수점 자리에서 맞닿은 두 면 사이로 배경이 비치지 않게, 바탕은 사이드바 밑으로 조금 넣는다.
-        const under = pseudoElement === "::before" ? 2 : 0;
+        // 바탕은 탐색기 밑까지 깔려 있어 오른쪽 끝이 움직이지 않는다.
+        const band = pseudoElement === "::before";
         play(
           el,
-          CURVE.map((e) => ({ transformOrigin: "100% 0", transform: `scaleX(${1 - (shift * (1 - e) - under) / wide})` })),
+          CURVE.map((e) => {
+            const start = left * (1 - e) - (band ? 2 : 0);
+            const end = band ? 0 : right * (1 - e);
+            return { transformOrigin: "0 0", transform: `translateX(${start}px) scaleX(${(wide + end - start) / wide})` };
+          }),
           { duration: MOVE_MS, pseudoElement },
         );
       }
     }
   }
 
+  /** 탐색기는 닫는 순간 화면에서 빠진다. 사본을 같은 자리에 세워 본문과 같은 박자로 밀어낸다. */
+  function leaveExplorer({ el, rect }: Placed, canvas: Placed, band: boolean) {
+    const ghost = el.cloneNode(true);
+    const copies = Array.from(ghost.querySelectorAll("*"));
+    const scrolls = Array.from(el.querySelectorAll("*")).flatMap((node, i) => {
+      const top = scrolled.get(node);
+      const copy = copies[i];
+      return top && copy ? [{ copy, top }] : [];
+    });
+    for (const heavy of Array.from(ghost.querySelectorAll(HEAVY))) heavy.remove();
+    // 이름을 남기면 탐색기가 아직 열린 것으로 보고 배치 규칙이 걸린다.
+    ghost.removeAttribute("data-testid");
+    for (const node of Array.from(ghost.querySelectorAll("[id]"))) node.removeAttribute("id");
+    ghost.setAttribute(EXPLORER_GHOST, band ? "band" : "");
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.setAttribute("inert", "");
+    ghost.style.cssText = `position: absolute; right: 0; top: ${rect.y - canvas.rect.y}px; width: ${rect.w}px; height: ${rect.h}px;
+      z-index: 3; overflow: hidden; pointer-events: none; clip-path: ${web!.getComputedStyle(el).clipPath};`;
+    // 닫히면서 안쪽 폭이 0이 되어 있다.
+    const inner = ghost.children[0];
+    if (inner) inner.style.cssText = `width: ${rect.w}px;`;
+    canvas.el.prepend(ghost);
+    for (const { copy, top } of scrolls) copy.scrollTop = top;
+    explorerGhost = ghost;
+    const motion = ghost.animate(
+      CURVE.map((e) => ({ translate: `${rect.w * e}px 0` })),
+      { duration: MOVE_MS, fill: "forwards" },
+    );
+    const done = () => ghost.remove();
+    motion.finished.then(done, done);
+  }
+
   /** 닫힌 칸은 이미 화면에서 빠졌으므로 사본을 그 자리에 세워 줄어들게 한다. */
   function leaveGhost({ el, rect }: Placed) {
     const ghost = el.cloneNode(true);
-    for (const heavy of Array.from(ghost.querySelectorAll("iframe, webview, video, audio, object, embed"))) {
+    for (const heavy of Array.from(ghost.querySelectorAll(HEAVY))) {
       heavy.remove();
     }
     for (const node of [ghost, ...Array.from(ghost.querySelectorAll("[data-testid], [id]"))]) {
@@ -413,22 +469,24 @@ export function createMotion(railAttribute: string): MotionEngine {
       const b = now.header.rect;
       moveHeader(now.header.el, a.x - b.x, a.x + a.w - b.x - b.w, delay);
     }
+    // 좁을 때 쓰던 두 줄 제목이 한 줄로 바뀌면 단추가 새로 생긴다. 칸이 지나가기 전에는 끝이 잘려 보인다.
+    if (!before.header && now.header) {
+      const tools = Array.from(now.header.el.querySelector('[data-testid="screen-header-row"]')?.children ?? []).slice(1).pop();
+      if (tools) play(tools, [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], { duration: MOVE_MS });
+    }
     // 경계선은 칸보다 먼저 새 자리에 가 있으므로 움직임이 끝난 뒤에 보인다.
     for (const handle of Array.from(now.canvas.el.querySelectorAll(HANDLES))) {
       play(handle, [{ opacity: 0 }, { opacity: 0 }], { duration: MOVE_MS + delay });
     }
-    const shift = before.canvas.rect.x - now.canvas.rect.x;
-    if (Math.abs(shift) >= 1) {
-      slideSide(now.side, before.side?.rect.w ?? 0);
-      moveFrame(now, shift);
-    }
+    const left = before.canvas.rect.x - now.canvas.rect.x;
+    const right = (now.explorer?.rect.w ?? 0) - (before.explorer?.rect.w ?? 0);
+    if (Math.abs(left) >= 1) slideSide(now.side, before.side?.rect.w ?? 0);
+    if (Math.abs(left) >= 1 || Math.abs(right) >= 1) moveFrame(now, left, right);
     if (now.explorer && !before.explorer) {
-      play(
-        now.explorer.el,
-        [{ translate: `${now.explorer.rect.w}px 0` }, { translate: "0 0" }],
-        { duration: MOVE_MS, easing: EASE },
-      );
+      const { el, rect } = now.explorer;
+      play(el, CURVE.map((e) => ({ translate: `${rect.w * (1 - e)}px 0` })), { duration: MOVE_MS });
     }
+    if (before.explorer && !now.explorer) leaveExplorer(before.explorer, now.canvas, before.header !== null);
   }
 
   let delay = 0;
@@ -473,6 +531,7 @@ export function createMotion(railAttribute: string): MotionEngine {
     for (const el of targets) observer.observe(el);
   }
   const reset = () => {
+    document.removeEventListener("scroll", onScroll, true);
     observer.disconnect();
     watched = new Set();
     stop();
@@ -485,7 +544,8 @@ export function createMotion(railAttribute: string): MotionEngine {
     update(next) {
       if (enabled !== next) {
         enabled = next;
-        if (!enabled) reset();
+        if (enabled) document.addEventListener("scroll", onScroll, true);
+        else reset();
       }
       // 워크스페이스를 새로 열었을 때 지켜볼 곳을 찾는다.
       if (enabled && !last?.canvas.el.isConnected) refresh();
