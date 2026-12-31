@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import { ENTER, LEVEL3, SCRIM, SHAPE } from "./material-css";
 import { BEHIND_PAGE, createModalPages, OPENED, PAGE, PAST, pagesBaseCss, pagesCss, ROOMY } from "./modal-pages";
+import { BASE, createModalSurfaces, STACKED, SURFACE } from "./modal-surfaces";
 import { BACKDROP, createModalWindows, WINDOW, windowsCss } from "./modal-windows";
 
 // Paseo는 설정을 열 때 작업 화면을 없애지 않고 숨겨 둔다. 그 화면을 다시 보이게 하고 설정을 가운데 창으로 줄인다.
@@ -64,14 +65,16 @@ const WATCH_MS = 1500;
 const SHELL = '[data-testid="wide-shell"]';
 const HIDDEN = '[aria-hidden="true"][style*="display: none"]';
 const SETTINGS = '[data-testid="settings-sidebar"]';
-/** 사이드바에서 연 플러그인의 화면. 설정과 달리 사이드바는 그대로 있고 작업 영역만 숨는다. */
-const SURFACE = '[data-testid="plugin-surface-body"]';
 const SHOWN = `div:not([style*="display: none"])`;
 const HEADER_PAD = 12;
 const CLOSE = '[data-testid="settings-back-to-workspace"], [data-testid="plugin-surface-close"]';
-/** 설정이나 플러그인 화면 바로 뒤에 숨겨진 화면. 세부 설정은 설정 위에 쌓이므로 그때 숨은 설정 화면은 뺀다. */
-const BEHIND = `${SHELL} :is(${[SETTINGS, SURFACE].map((screen) => `${HIDDEN}:not([${PAST}], [${WINDOW}]):not(:has(${SETTINGS})):has(+ ${SHOWN} ${screen})`).join(", ")}, [${BEHIND_PAGE}], [${BACKDROP}])`;
-const MODAL = `${SHELL} :is(${HIDDEN} + ${SHOWN}:has(${SETTINGS}, ${SURFACE}), [${PAGE}], [${WINDOW}])`;
+const PRIOR = `${HIDDEN}:not([${PAST}], [${WINDOW}])`;
+/**
+ * 설정이나 플러그인 화면 바로 뒤에 숨겨진 화면. 세부 설정은 설정 위에, 플러그인의 탭은 앞 탭 위에 쌓이므로
+ * 같은 종류의 숨은 화면은 뺀다. 플러그인은 사이드바에서 열고, 설정과 달리 작업 영역만 숨는다.
+ */
+const BEHIND = `${SHELL} :is(${[SETTINGS, SURFACE].map((screen) => `${PRIOR}:not(:has(${SETTINGS}))${screen === SURFACE ? `:not(:has(${SURFACE}))` : ""}:has(+ ${SHOWN} ${screen})`).join(", ")}, [${BEHIND_PAGE}], [${BACKDROP}], [${BASE}])`;
+const MODAL = `${SHELL} :is(${HIDDEN} + ${SHOWN}:has(${SETTINGS}, ${SURFACE}), [${PAGE}], [${WINDOW}], [${STACKED}])`;
 /** 떠 있는 메뉴나 대화창. Esc는 이것부터 닫는다. */
 const OVERLAY = '[role="dialog"], [data-menu-surface]';
 /** 숨겨질 때 저마다 따로 숨는 것: 작업공간 화면과 왼쪽 사이드바 */
@@ -110,7 +113,7 @@ export function modalCss(on: string): string {
       width: min(1040px, calc(100vw - 96px)); height: min(720px, calc(100vh - 80px)); overflow: hidden;
       border: 0; border-radius: ${SHAPE.extraLarge}px; box-shadow: ${LEVEL3}; }`,
     `@media (prefers-reduced-motion: no-preference) {
-      ${opening} ${MODAL} { animation: material-you-modal 300ms ${ENTER}; }
+      ${opening} ${MODAL}:not([${STACKED}]) { animation: material-you-modal 300ms ${ENTER}; }
       ${opening} ${BEHIND}::after { animation: material-you-fade 180ms ease-out; } }`,
     // 창 안에서는 작업 영역을 감싸던 여백과 둥근 모서리가 필요 없다.
     `${surface}, ${surface} > * { background-color: var(--colors-surface0) !important; }`,
@@ -141,6 +144,7 @@ export function createSettingsModal(): SettingsModal {
   const { document } = web;
   const pages = createModalPages();
   const windows = createModalWindows();
+  const surfaces = createModalSurfaces();
   let enabled = false;
 
   /**
@@ -216,7 +220,10 @@ export function createSettingsModal(): SettingsModal {
     follow();
   };
 
-  const closeWindow = () => document.querySelector(`${MODAL} :is(${CLOSE})`)?.click();
+  const settingsShown = () => document.querySelector(`${SHELL} ${HIDDEN} + ${SHOWN} ${SETTINGS}`) !== null;
+  const closeWindow = () => {
+    if (settingsShown() || !surfaces.close()) document.querySelector(`${MODAL} :is(${CLOSE})`)?.click();
+  };
 
   const onClick = (event: ModalEvent) => {
     remember(true);
@@ -235,8 +242,8 @@ export function createSettingsModal(): SettingsModal {
     !ctrlKey && !metaKey && !altKey && (key?.length === 1 || key === "Backspace" || key === "Process" || !!key?.startsWith("Arrow"));
   const onKey = (event: ModalEvent) => {
     if (enabled && event.key === "Escape" && !document.querySelector(OVERLAY)) {
-      // 설정은 Paseo가 스스로 닫는다.
-      if (!pages.close() && !windows.close() && document.querySelector(`${MODAL} ${SURFACE}`)) closeWindow();
+      // 설정은 Paseo가 스스로 닫는다. 여기서도 닫으면 뒤로 두 번 간다.
+      if (!pages.close() && !windows.close() && !settingsShown() && document.querySelector(`${MODAL} ${SURFACE}`)) closeWindow();
     }
     // 글자를 칠 때마다 입력창을 다시 재고 계산하지 않는다. 설정은 글자 하나로는 열리지 않는다.
     if (!typing(event)) {
@@ -260,9 +267,11 @@ export function createSettingsModal(): SettingsModal {
       if (enabled) {
         pages.check();
         windows.check();
+        surfaces.check();
       } else {
         pages.dispose();
         windows.dispose();
+        surfaces.dispose();
       }
       remember(false);
       release();
@@ -271,6 +280,7 @@ export function createSettingsModal(): SettingsModal {
       enabled = false;
       pages.dispose();
       windows.dispose();
+      surfaces.dispose();
       stopWatching();
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("keydown", onKey, true);
