@@ -333,12 +333,13 @@ function css(look: Look, roles: Roles, url: string | null): string {
     ];
   }
 
-  /** 작업 영역 둘레의 판. 구멍 하나를 뺀 나머지를 그림자로 칠하고, 이미 판이 있는 쪽(위와 사이드바)으로 번지는 것은 잘라낸다. */
+  /** 작업 영역 둘레의 판. 구멍 하나를 뺀 나머지를 그림자로 칠하고, 이미 판이 있는 쪽(위와 사이드바)으로 번지는 것은 잘라낸다.
+   * 움직이는 동안 가로로 줄어들어도 창 끝이 비지 않게, 창 끝 쪽은 넉넉히 남긴다. */
   function holeFrame(right: number): string {
     // 곡선은 안쪽 칸의 모서리와 중심이 같아야 틈이 고르다.
     const curve = RADIUS + (look.tiles ? GAP : 0);
     return `content: ""; position: absolute; inset: ${TITLE}px ${right}px ${RIM}px 0; pointer-events: none;
-      clip-path: inset(0 ${-right}px ${-RIM}px 0); border-radius: ${curve}px;
+      clip-path: inset(0 ${right > 0 ? -curve : 0}px ${-RIM}px 0); border-radius: ${curve}px;
       box-shadow: 0 0 0 ${curve}px ${sidebarFace};`;
   }
 

@@ -24,6 +24,7 @@ interface El {
   offsetWidth: number;
   offsetHeight: number;
   offsetParent: El | null;
+  parentElement: El | null;
   children: ArrayLike<El>;
   style: { cssText: string };
   getAttribute(name: string): string | null;
@@ -50,6 +51,7 @@ interface MotionGlobals {
     querySelectorAll(selector: string): ArrayLike<El>;
   };
   matchMedia(query: string): { matches: boolean };
+  getComputedStyle(node: El, pseudoElement: string): { content: string; width: string };
   ResizeObserver: new (callback: () => void) => Observer;
 }
 interface Rect {
@@ -136,7 +138,7 @@ export function motionCss(on: string): string {
     ...["--my-slide", "--my-slide-to"].map(
       (name) => `@property ${name} { syntax: "<length>"; inherits: false; initial-value: 0px; }`,
     ),
-    // 자리는 이미 새 폭으로 잡아 두고, 사이드바의 판만 그 위에서 늘어나거나 줄어든다.
+    // 자리는 이미 새 폭으로 잡아 두고, 사이드바의 판만 넓은 쪽 폭으로 두었다가 밀어 넣거나 뺀다.
     `${slide} [data-testid="leading-region-slot"] { z-index: 1; width: var(--my-slide-to) !important; flex: none; }`,
     `${panel} { width: var(--my-slide) !important; min-width: 0 !important; overflow: hidden; }`,
     `${panel} > div { width: var(--my-slide-to) !important; min-width: 0 !important; }`,
@@ -292,12 +294,7 @@ export function createMotion(railAttribute: string): MotionEngine {
     items.forEach((item, index) => {
       const shift = index > 0 && index === items.length - 1 ? right : left;
       if (Math.abs(shift) < 1) return;
-      play(item, [{ translate: `${shift}px 0` }, { translate: "0 0" }], {
-        duration: MOVE_MS,
-        delay,
-        easing: EASE,
-        fill: "backwards",
-      });
+      play(item, CURVE.map((e) => ({ translate: `${shift * (1 - e)}px 0` })), { duration: MOVE_MS, delay, fill: "backwards" });
     });
   }
 
@@ -306,24 +303,51 @@ export function createMotion(railAttribute: string): MotionEngine {
     const slot = side.el.closest(SLOT);
     for (const el of [slot, ...Array.from(side.el.children)]) if (el) vars.set(el, "--my-slide-to", `${side.rect.w}px`);
     setSliding(slot);
-    const timing = { duration: MOVE_MS, easing: EASE };
-    const motion = play(
-      side.el,
-      [{ "--my-slide": `${was}px` }, { "--my-slide": `${side.rect.w}px` }],
-      timing,
-    );
+    // 폭을 바꾸면 메인 스레드에서 그려져, GPU로 움직이는 칸과 박자가 어긋난다. 판을 옆으로 밀고
+    // 안쪽은 거꾸로 밀어 제자리에 둔다. 칸과 같은 값에서 움직여야 둘 사이의 틈이 그대로다.
+    const wide = Math.max(was, side.rect.w);
+    vars.set(side.el, "--my-slide", `${wide}px`);
+    const at = CURVE.map((e) => was + (side.rect.w - was) * e - wide);
+    const motion = play(side.el, at.map((x) => ({ translate: `${x}px 0` })), { duration: MOVE_MS });
     const done = () => setSliding(null);
     motion.finished.then(done, () => {});
-    const [inner] = Array.from(side.el.children);
+    const [inner, ...others] = Array.from(side.el.children);
+    // 가로로 조금 다른 만큼은 함께 미끄러뜨린다. 닫혀 있던 것을 열 때는 옛 자리가 없다.
+    const shift = was < 1 ? 0 : side.rect.w > was ? -RAIL_SHIFT : RAIL_SHIFT;
+    const hold = (el: El, from: number) =>
+      play(el, at.map((x, i) => ({ translate: `${from * (1 - (CURVE[i] ?? 1)) - x}px 0` })), { duration: MOVE_MS });
+    if (inner) hold(inner, shift);
+    for (const el of others) hold(el, 0);
     if (was < 1) {
       if (inner) play(inner, [{ opacity: 0 }, { opacity: 1 }], { duration: MOVE_MS, easing: "ease-out" });
       return;
     }
-    // 위아래 단추는 막대와 펼친 사이드바에서 높이가 같다. 가로로 조금 다른 만큼만 미끄러뜨리고, 자리가 바뀌는 것만 서서히 보인다.
-    const shift = side.rect.w > was ? -RAIL_SHIFT : RAIL_SHIFT;
-    if (inner) play(inner, [{ translate: `${shift}px 0` }, { translate: "0 0" }], timing);
+    // 위아래 단추는 막대와 펼친 사이드바에서 높이가 같다. 자리가 바뀌는 것만 서서히 보인다.
     for (const el of Array.from(side.el.querySelectorAll(CHANGING))) {
       play(el, [{ opacity: 0 }, { opacity: 1 }], { duration: MOVE_MS, easing: "ease-out" });
+    }
+  }
+
+  /**
+   * 제목 줄의 바탕과 둥근 구멍. 오른쪽 끝을 붙들고 늘여, 왼쪽 끝이 사이드바와 칸을 따라가게 한다.
+   * 구멍은 탐색기가 있으면 작업 영역 안쪽의 상자에 그려지므로 칸에서 거슬러 올라가며 찾는다.
+   */
+  function moveFrame({ canvas, panes }: Snapshot, shift: number) {
+    const boxes: El[] = [];
+    for (let el = [...panes.values()][0]?.el.parentElement; el && el !== canvas.el; el = el.parentElement) boxes.push(el);
+    for (const el of [...boxes, canvas.el]) {
+      for (const pseudoElement of ["::before", "::after"]) {
+        const { content, width } = web!.getComputedStyle(el, pseudoElement);
+        const wide = Number.parseFloat(width);
+        if (content === "none" || !(wide > 0)) continue;
+        // 소수점 자리에서 맞닿은 두 면 사이로 배경이 비치지 않게, 바탕은 사이드바 밑으로 조금 넣는다.
+        const under = pseudoElement === "::before" ? 2 : 0;
+        play(
+          el,
+          CURVE.map((e) => ({ transformOrigin: "100% 0", transform: `scaleX(${1 - (shift * (1 - e) - under) / wide})` })),
+          { duration: MOVE_MS, pseudoElement },
+        );
+      }
     }
   }
 
@@ -385,13 +409,7 @@ export function createMotion(railAttribute: string): MotionEngine {
     const shift = before.canvas.rect.x - now.canvas.rect.x;
     if (Math.abs(shift) >= 1) {
       slideSide(now.side, before.side?.rect.w ?? 0);
-      for (const pseudoElement of ["::before", "::after"]) {
-        play(now.canvas.el, [{ left: `${shift}px` }, { left: "0px" }], {
-          duration: MOVE_MS,
-          easing: EASE,
-          pseudoElement,
-        });
-      }
+      moveFrame(now, shift);
     }
     if (now.explorer && !before.explorer) {
       play(
