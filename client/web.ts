@@ -350,8 +350,9 @@ function css(look: Look, roles: Roles, url: string | null): string {
     const center = `${canvas} :has(+ * ${panel})`;
     // 칸이 하나면 제목 줄이 칸 안에 있다. 그때는 칸의 판을 제목 줄 아래에서 시작하게 따로 그린다.
     const titledPane = `${pane}:has(${title})`;
-    // 플러그인 화면과 예약처럼 작업 영역을 통째로 쓰는 화면
-    const page = `${shell} :has(> ${title} + div):not([data-testid="workspace-shell"] *, [data-my-page], [data-my-page] *, [data-my-window] *)`;
+    // 플러그인 화면과 예약처럼 작업 영역을 통째로 쓰는 화면. 설정은 따로 꾸민다.
+    const settings = '[data-testid="settings-detail-pane"]';
+    const page = `${shell} :has(> ${title} + div):not([data-testid="workspace-shell"] *, ${settings}, ${settings} *, [data-my-page], [data-my-page] *, [data-my-window] *)`;
     return [
       `${sidebar} { clip-path: none; }`,
       `${canvas} { isolation: isolate; clip-path: inset(0); padding: ${edge}px; }`,
@@ -364,7 +365,8 @@ function css(look: Look, roles: Roles, url: string | null): string {
       `${page} { background-color: ${sidebarFace} !important; }`,
       `${page} > ${title} { background-color: transparent !important; }`,
       `${page} > ${title} [data-testid="screen-header-row"] { border-bottom-color: transparent; }`,
-      `${page} > ${title} + div { margin: 0 ${RIM}px ${RIM}px 0; border-radius: ${curve}px; overflow: hidden; background-color: var(--colors-surface0); }`,
+      // 이 상자가 스크롤 상자일 수도 있어 overflow로 자르면 스크롤이 막힌다.
+      `${page} > ${title} + div { margin: 0 ${RIM}px ${RIM}px 0; border-radius: ${curve}px; clip-path: inset(0 round ${curve}px); background-color: var(--colors-surface0); }`,
 
       // 작업 영역이 아주 좁으면 Paseo가 두 줄짜리 제목을 쓴다. 칸 밖에 나온 때는 배경이 없으므로 판을 깔아 준다.
       `${canvas} :has([data-testid="compact-header-bar-groups"]):has(+ * [data-testid="split-group-child"]) {
