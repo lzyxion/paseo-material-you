@@ -299,6 +299,10 @@ function css(look: Look, roles: Roles, url: string | null): string {
       `${pane} { margin: ${GAP / 2}px; border-radius: ${RADIUS}px; overflow: hidden; ${ring("")} }`,
       // 간격이 칸을 나누므로 그 가운데의 구분선은 지운다. 끌어서 크기를 바꾸는 자리는 그대로 남는다.
       // 구분선의 1px은 당겨 없앤다. 가로로 나눴는지 세로로 나눴는지에 따라 한쪽 여백만 효과가 있다.
+      // 경계를 끌 때의 표시. 위아래로 이어진 선은 제목 줄과 둥근 모서리를 가로지르므로 가운데의 짧은 손잡이로 바꾼다.
+      ...["left-sidebar", "workspace-explorer-sidebar"].map(
+        (name) => `${shell} [data-testid="${name}-resize-handle-highlight"] { top: calc(50% - 24px); bottom: auto; width: 4px; height: 48px; border-radius: 2px; }`,
+      ),
       `${shell} [data-testid="workspace-split-resize-handle"] { margin: -1px 0 0 -1px; background-color: transparent !important; }`,
       // 폭이 고정된 곳은 여백 대신 잘라내어 배치를 건드리지 않는다.
       `${sidebar}, ${explorer} { clip-path: inset(${GAP / 2}px round ${RADIUS}px); }`,
@@ -328,7 +332,7 @@ function css(look: Look, roles: Roles, url: string | null): string {
     const radius = look.tiles ? RADIUS : hug ? RADIUS + edge : 0;
     return [
       `${shell} :has(${title}) { background-color: transparent !important; }`,
-      `${screen} { isolation: isolate; clip-path: inset(0); }`,
+      `${screen} { isolation: isolate; clip-path: inset(0 0 0 -1px); }`,
       `${shell} ${title} { background-color: ${sidebarFace} !important; }`,
       `${shell} ${title} [data-testid="screen-header-row"] { border-bottom-color: transparent; }`,
       `${screen} > ${title} + div { margin: ${2 * edge}px ${side}px ${side + rim}px; border-radius: ${radius}px; overflow: hidden; background-color: ${paneFace}; }`,
@@ -339,12 +343,13 @@ function css(look: Look, roles: Roles, url: string | null): string {
   }
 
   /** 작업 영역 둘레의 판. 구멍 하나를 뺀 나머지를 그림자로 칠하고, 이미 판이 있는 쪽(위와 사이드바)으로 번지는 것은 잘라낸다.
-   * 움직이는 동안 가로로 줄어들어도 창 끝이 비지 않게, 창 끝 쪽은 넉넉히 남긴다. */
+   * 움직이는 동안 가로로 줄어들어도 창 끝이 비지 않게, 창 끝 쪽은 넉넉히 남긴다. 사이드바 쪽은 1px씩 겹친다.
+   * 폭을 끌어 조절하면 경계가 소수점 자리에 놓여, 딱 맞추면 실선이 비친다. */
   function holeFrame(right: number): string {
     // 곡선은 안쪽 칸의 모서리와 중심이 같아야 틈이 고르다.
     const curve = RADIUS + (look.tiles ? GAP : 0);
     return `content: ""; position: absolute; inset: ${TITLE}px ${right}px ${RIM}px 0; pointer-events: none;
-      clip-path: inset(0 ${right > 0 ? -curve : 0}px ${-RIM}px 0); border-radius: ${curve}px;
+      clip-path: inset(0 ${right > 0 ? -curve : -1}px ${-RIM}px -1px); border-radius: ${curve}px;
       box-shadow: 0 0 0 ${curve}px ${sidebarFace};`;
   }
 
@@ -365,9 +370,9 @@ function css(look: Look, roles: Roles, url: string | null): string {
     const page = `${shell} :has(> ${title} + div):not([data-testid="workspace-shell"] *, ${settings}, ${settings} *, [data-my-page], [data-my-page] *, [data-my-window] *)`;
     return [
       `${sidebar} { clip-path: none; }`,
-      `${canvas} { isolation: isolate; clip-path: inset(0); padding: ${edge}px; }`,
+      `${canvas} { isolation: isolate; clip-path: inset(0 0 0 -1px); padding: ${edge}px; }`,
       `${canvas}:has(${title}) { padding: 0 ${RIM + edge}px ${RIM + edge}px ${edge}px; }`,
-      `${canvas}:has(${title})::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: ${TITLE}px; background: ${sidebarFace}; }`,
+      `${canvas}:has(${title})::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto -1px; height: ${TITLE}px; background: ${sidebarFace}; }`,
       `${canvas}:has(${title})::after { ${holeFrame(RIM)} }`,
       // 위로 빠지는 동안 아래쪽 그림자가 창 안으로 올라오지 않게 창 밖까지 늘려 둔다.
       `${canvas} > [${BAND}] { inset: ${TITLE}px var(--my-band-right) ${-2 * (TITLE + edge)}px 0; height: auto; background: none;
