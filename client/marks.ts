@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { type Target, targetOf } from "./marks-target";
 
 // `:has()`는 화면 어디에 요소 하나만 더해져도 브라우저가 스타일을 전부 다시 계산하게 만든다.
 // 규칙은 `:has()`로 쓰되, 넣기 직전에 표시 속성으로 바꾸고 그 표시를 여기서 단다.
@@ -20,7 +21,7 @@ interface Change {
   readonly removedNodes: ArrayLike<Node>;
 }
 interface MarkGlobals {
-  document: { documentElement: Node; querySelectorAll(selector: string): ArrayLike<Node> };
+  document: { documentElement: Node; querySelector(selector: string): Node | null; querySelectorAll(selector: string): ArrayLike<Node> };
   MutationObserver: new (listener: (changes: Change[]) => void) => {
     observe(node: Node, options: { childList: true; subtree: true; attributes: true; attributeFilter: string[] }): void;
     disconnect(): void;
@@ -30,6 +31,8 @@ interface MarkGlobals {
 const web = Platform.OS === "web" ? (globalThis as unknown as MarkGlobals) : null;
 /** `:has()` 안에 쓰인 것. 이와 상관없는 요소가 들고 나는 것은 지나친다. */
 const RELEVANT = "[data-testid], [data-my-more], [data-prompt-text], input, svg, img";
+/** 답변 본문. 받는 동안 복사 단추의 그림이 쉴 새 없이 들고 나지만, 본문의 그림을 찾는 조건은 없다. */
+const ANSWER = '[data-testid="assistant-message"]';
 /** `:has()` 안에 쓰인 속성. 숨은 화면은 `aria-hidden`과 `style`이 함께 바뀌므로 앞의 것만 본다. */
 const ATTRIBUTES = ["data-testid", "aria-hidden", "aria-selected", "data-my-behind", "data-my-backdrop"];
 
@@ -47,7 +50,7 @@ export interface Marks {
 }
 
 /** `:has(` 뒤의 짝이 맞는 괄호까지 읽어 바꾼다. */
-export function replaceHas(css: string, name: (condition: string) => string): string {
+export function replaceHas(css: string, name: (condition: string, target: Target) => string): string {
   const open = ":has(";
   let out = "";
   let at = 0;
@@ -57,10 +60,33 @@ export function replaceHas(css: string, name: (condition: string) => string): st
       if (css[end] === "(") depth++;
       else if (css[end] === ")") depth--;
     }
-    out += `${css.slice(at, start)}[${name(css.slice(start + open.length, end - 1))}]`;
+    out += `${css.slice(at, start)}[${name(css.slice(start + open.length, end - 1), targetOf(css, start, end))}]`;
     at = end;
   }
   return out + css.slice(at);
+}
+
+/** 괄호 밖에서 `mark`가 처음 나오는 자리. 없으면 끝 */
+function outside(text: string, mark: RegExp, from: number): number {
+  let depth = 0;
+  for (let i = from; i < text.length; i++) {
+    const char = text.charAt(i);
+    if (char === "(" || char === "[") depth++;
+    else if (char === ")" || char === "]") depth--;
+    else if (depth === 0 && mark.test(char)) return i;
+  }
+  return text.length;
+}
+const gap = (selector: string) => outside(selector, /\s/, 0);
+/** 괄호 밖의 쉼표로 나눈다. */
+function alternatives(condition: string): string[] {
+  const parts: string[] = [];
+  for (let at = 0; at < condition.length; ) {
+    const end = outside(condition, /,/, at);
+    parts.push(condition.slice(at, end).trim());
+    at = end + 1;
+  }
+  return parts;
 }
 
 /**
@@ -68,6 +94,12 @@ export function replaceHas(css: string, name: (condition: string) => string): st
  * 모양이 복잡한 조건은 맨 끝 요소가 있을 때만 `:has()`로 찾는다.
  */
 function finder(condition: string, all: (selector: string) => Node[]): () => Set<Node> {
+  // 쉼표로 묶은 조건 가운데 단순하지 않은 것이 있으면 하나씩 찾아 합친다.
+  const parts = alternatives(condition);
+  if (parts.length > 1 && parts.some((part) => /\S\s+\S/.test(part.replace(/\[[^\]]*\]/g, "[]")))) {
+    const finds = parts.map((part) => finder(part, all));
+    return () => new Set(finds.flatMap((find) => Array.from(find())));
+  }
   const [, relation = "", inner = condition] = /^([>+])\s*(.*)$/s.exec(condition) ?? [];
   // 대괄호와 괄호 안의 글자는 구분자로 보지 않는다.
   const bare = inner.replace(/\[[^\]]*\]/g, "[]").replace(/\([^()]*\)/g, "()");
@@ -96,6 +128,20 @@ function finder(condition: string, all: (selector: string) => Node[]): () => Set
       return found;
     };
   }
+  if (relation === "+" && /^[^\s,]+ [^\s,]+$/.test(bare)) {
+    const at = gap(inner);
+    const beside = inner.slice(0, at);
+    const deep = inner.slice(at).trim();
+    return () => {
+      const found = new Set<Node>();
+      for (const node of all(deep)) {
+        for (let up = node.parentElement; up; up = up.parentElement) {
+          if (up.previousElementSibling && up.matches?.(beside)) found.add(up.previousElementSibling);
+        }
+      }
+      return found;
+    };
+  }
   if (relation === "+" && siblings) {
     const steps = bare.split(" + ").length;
     return () => {
@@ -112,36 +158,54 @@ function finder(condition: string, all: (selector: string) => Node[]): () => Set
   return () => new Set(all(last).length > 0 ? all(`:has(${condition})`) : []);
 }
 
+interface Use {
+  readonly name: string;
+  readonly target: Target;
+  nodes: Set<Node>;
+}
+
 /** `onChange`는 표시를 고친 뒤, 화면이 그려지기 전에 불린다. */
 export function createMarks(onChange: () => void): Marks {
   if (!web) return { compile: (css) => css, update() {}, dispose() {} };
   const { document } = web;
   let enabled = false;
-  /** 조건마다 속성 이름과 지금 표시된 요소 */
-  let marks = new Map<string, { name: string; nodes: Set<Node>; find: () => Set<Node> }>();
+  /** 조건마다 그 조건을 만족하는 요소를 찾는 함수와, 겨누는 요소별 속성 이름과 지금 표시된 요소 */
+  let marks = new Map<string, { find: () => Set<Node>; uses: Map<string, Use> }>();
   const all = (selector: string) => Array.from(document.querySelectorAll(selector));
 
+  const fits = (node: Node, { root, own, within }: Target) => {
+    if (root || node === document.documentElement) return root && node === document.documentElement;
+    return (!own || !!node.matches?.(own)) && (!within || !!node.parentElement?.closest?.(within));
+  };
   const refresh = () => {
-    for (const mark of marks.values()) {
-      const nodes = mark.find();
-      for (const node of mark.nodes) if (!nodes.has(node)) node.removeAttribute(mark.name);
-      for (const node of nodes) if (!mark.nodes.has(node) && !node.parentElement?.closest?.(EDITOR)) node.setAttribute(mark.name, "");
-      mark.nodes = nodes;
+    for (const { find, uses } of marks.values()) {
+      const found = Array.from(find());
+      for (const use of uses.values()) {
+        const nodes = new Set(found.filter((node) => fits(node, use.target)));
+        for (const node of use.nodes) if (!nodes.has(node)) node.removeAttribute(use.name);
+        for (const node of nodes) if (!use.nodes.has(node) && !node.parentElement?.closest?.(EDITOR)) node.setAttribute(use.name, "");
+        use.nodes = nodes;
+      }
     }
     onChange();
   };
   const clear = () => {
-    for (const { name, nodes } of marks.values()) {
-      for (const node of nodes) node.removeAttribute(name);
-      nodes.clear();
+    for (const { uses } of marks.values()) {
+      for (const { name, nodes } of uses.values()) {
+        for (const node of nodes) node.removeAttribute(name);
+        nodes.clear();
+      }
     }
   };
-  const relevant = (nodes: ArrayLike<Node>) =>
-    Array.from(nodes).some((node) => node.matches?.(RELEVANT) || node.querySelector?.(RELEVANT));
+  const relevant = (nodes: ArrayLike<Node>, selector: string) =>
+    Array.from(nodes).some((node) => node.matches?.(selector) || node.querySelector?.(selector));
   const observer = new web.MutationObserver((changes) => {
-    const matters = (change: Change) =>
-      !change.target.closest?.(EDITOR) &&
-      (change.type === "attributes" || relevant(change.addedNodes) || relevant(change.removedNodes));
+    const matters = ({ type, target, addedNodes, removedNodes }: Change) => {
+      if (target.closest?.(EDITOR)) return false;
+      if (type === "attributes") return true;
+      const selector = target.closest?.(ANSWER) ? "[data-testid]" : RELEVANT;
+      return relevant(addedNodes, selector) || relevant(removedNodes, selector);
+    };
     if (changes.some(matters)) refresh();
   });
 
@@ -149,12 +213,18 @@ export function createMarks(onChange: () => void): Marks {
     compile(css) {
       clear();
       marks = new Map();
-      const compiled = replaceHas(css, (condition) => {
-        const known = marks.get(condition);
-        if (known) return known.name;
-        const name = `data-my-has-${marks.size}`;
-        marks.set(condition, { name, nodes: new Set(), find: finder(condition, all) });
-        return name;
+      let count = 0;
+      const compiled = replaceHas(css, (condition, target) => {
+        // 맨 바깥 요소는 조건에 맞는 것이 화면에 하나라도 있는지만 보면 된다.
+        const simple = target.root && !/(^|,)\s*[>+~]/.test(condition);
+        const id = simple ? `:root ${condition}` : condition;
+        const find = () => new Set(document.querySelector(condition) ? [document.documentElement] : []);
+        const mark = marks.get(id) ?? { find: simple ? find : finder(condition, all), uses: new Map<string, Use>() };
+        marks.set(id, mark);
+        const key = `${target.root}|${target.own}|${target.within}`;
+        const use = mark.uses.get(key) ?? { name: `data-my-has-${count++}`, target, nodes: new Set<Node>() };
+        mark.uses.set(key, use);
+        return use.name;
       });
       if (enabled) refresh();
       return compiled;

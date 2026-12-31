@@ -3,6 +3,7 @@ import { ENTER, LEVEL3, SCRIM, SHAPE } from "./material-css";
 import { BEHIND_PAGE, createModalPages, OPENED, PAGE, PAST, pagesBaseCss, pagesCss, ROOMY } from "./modal-pages";
 import { BASE, createModalSurfaces, STACKED, SURFACE } from "./modal-surfaces";
 import { BACKDROP, createModalWindows, WINDOW, windowsCss } from "./modal-windows";
+import { createVars } from "./vars";
 
 // Paseo는 설정을 열 때 작업 화면을 없애지 않고 숨겨 둔다. 그 화면을 다시 보이게 하고 설정을 가운데 창으로 줄인다.
 // 여닫는 순간 전체화면이 비치지 않도록, 열렸는지는 CSS가 화면 구조로 직접 알아낸다.
@@ -12,7 +13,6 @@ interface Node {
   readonly offsetHeight: number;
   readonly innerText: string;
   readonly style: {
-    setProperty(name: string, value: string): void;
     removeProperty(name: string): string;
     getPropertyValue(name: string): string;
     getPropertyPriority(name: string): string;
@@ -86,17 +86,15 @@ const PARTS = `${SHELL} ${DECK}, ${SLOT}, ${SLOT} div:has([data-testid="agent-li
 const mark = (node: Node, name: string) => {
   if (!node.hasAttribute(name)) node.setAttribute(name, "");
 };
-const write = (node: Node, name: string, value: string) => {
-  if (node.style.getPropertyValue(name) !== value) node.style.setProperty(name, value);
-};
 
 /** CSS의 `content`에 넣을 수 있게 줄바꿈과 따옴표를 바꾼다. */
 const cssString = (text: string) => `"${text.replace(/["\\]/g, "\\$&").replace(/\r?\n/g, "\\a ")}"`;
 
 export function modalCss(on: string): string {
-  // `:has` 안에는 `:has`를 쓸 수 없어 설정 메뉴까지 바로 내려간다.
-  const settings = `${on}:is(:has(${SHELL} ${HIDDEN} + ${SHOWN} ${SETTINGS}), :has([${BEHIND_PAGE}]))`;
-  const open = `${on}:is(:has(${SHELL} ${HIDDEN} + ${SHOWN} ${SETTINGS}), :has(${SHELL} ${HIDDEN} + ${SHOWN} ${SURFACE}), :has([${BEHIND_PAGE}]), :has([${BACKDROP}]))`;
+  // `:has` 안에는 `:has`를 쓸 수 없어 설정 메뉴까지 바로 내려간다. 조건을 하나로 묶어야 창 안에서
+  // 옮겨 다니는 동안 표시가 그대로여서, 뒤의 화면을 다시 계산하지 않는다.
+  const settings = `${on}:has(${SHELL} ${HIDDEN} + ${SHOWN} ${SETTINGS}, [${BEHIND_PAGE}])`;
+  const open = `${on}:has(${SHELL} ${HIDDEN} + ${SHOWN} ${SETTINGS}, ${SHELL} ${HIDDEN} + ${SHOWN} ${SURFACE}, [${BEHIND_PAGE}], [${BACKDROP}])`;
   const surface = `${on} ${SHELL} ${HIDDEN} + ${SHOWN} :has(> ${SURFACE})`;
   const opening = `${on}:not([${OPENED}])`;
   const rules = [
@@ -116,7 +114,8 @@ export function modalCss(on: string): string {
       ${opening} ${MODAL}:not([${STACKED}]) { animation: material-you-modal 300ms ${ENTER}; }
       ${opening} ${BEHIND}::after { animation: material-you-fade 180ms ease-out; } }`,
     // 창 안에서는 작업 영역을 감싸던 여백과 둥근 모서리가 필요 없다.
-    `${surface}, ${surface} > * { background-color: var(--colors-surface0) !important; }`,
+    // 여기에 `*`를 쓰면 안 된다. 앞에 `[style*=…]`가 있어, 어디서든 `style`이 바뀔 때마다 그 안쪽을 모두 다시 계산한다.
+    `${surface}, ${surface} > ${SURFACE}, ${surface} > [data-testid="composer-dock-header"] { background-color: var(--colors-surface0) !important; }`,
     `${surface} > ${SURFACE} { margin: 0 !important; border-radius: 0 !important; }`,
     `${surface} > [data-testid="composer-dock-header"] { padding: 10px 10px 0 !important; }`,
     // 닫을 때는 이 단추를 대신 누른다. 바깥 누르기와 Esc로 닫으므로 보일 필요는 없다.
@@ -145,6 +144,7 @@ export function createSettingsModal(): SettingsModal {
   const pages = createModalPages();
   const windows = createModalWindows();
   const surfaces = createModalSurfaces();
+  const vars = createVars("data-my-live-vars");
   let enabled = false;
 
   /**
@@ -159,7 +159,7 @@ export function createSettingsModal(): SettingsModal {
     for (const { part, width } of parts) {
       if (width > 0) {
         mark(part, LIVE);
-        write(part, "--my-live-width", `${width}px`);
+        vars.set(part, "--my-live-width", `${width}px`);
       } else if (settled) part.removeAttribute(LIVE);
     }
     for (const composer of Array.from(document.querySelectorAll(`${SHELL} [${LIVE}] ${COMPOSER}`))) {
@@ -170,8 +170,8 @@ export function createSettingsModal(): SettingsModal {
       const draft = editor.innerText.replace(/\n\n/g, "\n").trim();
       mark(composer, draft ? DRAFT : HINT);
       composer.removeAttribute(draft ? HINT : DRAFT);
-      write(composer, "--my-live-editor", height);
-      write(composer, "--my-live-text", cssString(draft || (editor.getAttribute("aria-placeholder") ?? "")));
+      vars.set(composer, "--my-live-editor", height);
+      vars.set(composer, "--my-live-text", cssString(draft || (editor.getAttribute("aria-placeholder") ?? "")));
     }
   };
   /** 뒤에 비치는 터미널이 초점을 쥐고 있으면 설정에서 친 글자가 그리로 들어간다. */
@@ -249,9 +249,9 @@ export function createSettingsModal(): SettingsModal {
     if (!typing(event)) {
       remember(true);
       watchFreezes();
+      setTimeout(release, 50);
     }
     release();
-    setTimeout(release, 50);
   };
   document.addEventListener("click", onClick, true);
   document.addEventListener("keydown", onKey, true);
@@ -285,6 +285,7 @@ export function createSettingsModal(): SettingsModal {
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("keydown", onKey, true);
       clear();
+      vars.dispose();
     },
   };
 }

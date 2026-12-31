@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { ENTER, SHAPE } from "./material-css";
+import { createVars } from "./vars";
 
 // Paseo는 칸을 나누거나 사이드바를 접을 때 배치를 한 번에 바꾼다. 바뀌기 전의 자리를 기억해 두었다가
 // 옛 자리에서 새 자리로 움직여 보이게 한다. 실제 크기는 한 번만 바뀌므로 터미널도 한 번만 다시 맞춘다.
@@ -24,7 +25,7 @@ interface El {
   offsetHeight: number;
   offsetParent: El | null;
   children: ArrayLike<El>;
-  style: { cssText: string; setProperty(name: string, value: string): void };
+  style: { cssText: string };
   getAttribute(name: string): string | null;
   setAttribute(name: string, value: string): void;
   removeAttribute(name: string): void;
@@ -229,6 +230,7 @@ export function createMotion(railAttribute: string): MotionEngine {
     running.push(motion);
     return motion;
   };
+  const vars = createVars("data-my-slide-vars");
   let sliding: El | null = null;
   /** 미끄러지는 사이드바 자리. 칸의 규칙은 루트의 표시를 본다. */
   const setSliding = (slot: El | null) => {
@@ -302,7 +304,7 @@ export function createMotion(railAttribute: string): MotionEngine {
   function slideSide(side: Placed | null, was: number) {
     if (!side || Math.abs(side.rect.w - was) < 1) return;
     const slot = side.el.closest(SLOT);
-    for (const el of [slot, ...Array.from(side.el.children)]) el?.style.setProperty("--my-slide-to", `${side.rect.w}px`);
+    for (const el of [slot, ...Array.from(side.el.children)]) if (el) vars.set(el, "--my-slide-to", `${side.rect.w}px`);
     setSliding(slot);
     const timing = { duration: MOVE_MS, easing: EASE };
     const motion = play(
@@ -459,6 +461,9 @@ export function createMotion(railAttribute: string): MotionEngine {
       // 워크스페이스를 새로 열었을 때 지켜볼 곳을 찾는다.
       if (enabled && !last?.canvas.el.isConnected) refresh();
     },
-    dispose: reset,
+    dispose() {
+      reset();
+      vars.dispose();
+    },
   };
 }
