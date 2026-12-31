@@ -7,6 +7,7 @@ import { createMarks } from "./marks";
 import { materialCss, SHAPE } from "./material-css";
 import { createSettingsModal, modalCss } from "./modal";
 import { createMotion, motionCss } from "./motion";
+import { railGhostCss } from "./rail-ghost";
 import { createRail } from "./rail";
 import { RAIL_ATTRIBUTE, railCss } from "./rail-css";
 import { railTipsCss } from "./rail-tips";
@@ -308,7 +309,7 @@ function css(look: Look, roles: Roles, url: string | null): string {
   if (hug) rules.push(...hugRules());
   else rules.push(`${canvas} [data-testid="composer-dock-header"] { background-color: ${sidebarFace} !important; }`);
   rules.push(usageCss(on), chatCss(on), loaderCss(on));
-  if (look.rail) rules.push(railCss(on), railTipsCss(on));
+  if (look.rail) rules.push(railCss(on), railTipsCss(on), railGhostCss);
   rules.push(motionCss(on), modalCss(on));
   return rules.join("\n");
 

@@ -1,5 +1,6 @@
 import { labelNow } from "./messages";
 import { Platform } from "react-native";
+import { leaveSidebar } from "./rail-ghost";
 import { createRailTips, TIP_NAME } from "./rail-tips";
 import { clearTree, headOf, INITIAL, initials, markTree, openSection, type Section, TREE, type TreeElement } from "./rail-tree";
 import { clearStates, markStates } from "./rail-state";
@@ -25,6 +26,7 @@ import {
 interface RailElement {
   readonly textContent: string | null;
   readonly offsetHeight: number;
+  readonly offsetWidth: number;
   readonly style: { getPropertyValue(name: string): string; setProperty(name: string, value: string): void };
   click(): void;
   closest(selector: string): RailElement | null;
@@ -246,6 +248,8 @@ export function createRail(): Rail {
   let enabled = false;
   let narrow = localStorage.getItem(STORAGE_KEY) === "1";
   let wasOpen = false;
+  /** 펼친 사이드바의 폭 */
+  let wideWidth = 0;
   let watched: RailElement | null = null;
   /** 닫힌 사이드바를 여는 우리 자신의 누르기 */
   let reopening = false;
@@ -311,6 +315,7 @@ export function createRail(): Rail {
   const flip = () => {
     if (section) closeSection();
     // 처음부터 접혀 있었다면 막대로 시작하고, 열려 있다가 접혔다면 폭을 바꾼다.
+    if (wasOpen && !narrow) leaveSidebar(wideWidth);
     narrow = wasOpen ? !narrow : true;
     localStorage.setItem(STORAGE_KEY, narrow ? "1" : "0");
     paint();
@@ -430,6 +435,7 @@ export function createRail(): Rail {
     if (display === "none") return;
     if (position !== "absolute") {
       wasOpen = true;
+      if (!narrow) wideWidth = slot.offsetWidth;
       annotate();
       return;
     }

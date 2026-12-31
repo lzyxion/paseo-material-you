@@ -67,6 +67,8 @@ interface Placed {
 /** 칸이 하나면 제목 줄이 칸 안에 들어온다. `rect`는 제목 줄을 뺀 자리이고 `top`은 그 줄이 차지한 높이다. */
 interface Pane extends Placed {
   top: number;
+  /** 가운데에 맞춰진 대화의 왼쪽 끝이 칸에서 떨어진 거리. 대화가 없으면 null */
+  inset: number | null;
 }
 interface Snapshot {
   /** 이 값이 달라질 때만 움직인다. 경계선을 끌거나 창 크기를 바꾸는 동안에는 손을 바로 따라가야 한다. */
@@ -83,7 +85,8 @@ const SLIDE_ATTRIBUTE = "data-material-you-slide";
 /** 사이드바 자리에 다는 표시. 이름이 루트와 같으면 `> div` 규칙 때문에 화면의 모든 `div`를 다시 계산한다. */
 const SLOT_SLIDE = "data-my-slide";
 const GHOST = "data-my-ghost";
-const MOVE_MS = 200;
+/** 넓은 판이 한 프레임에 너무 멀리 뛰지 않을 만큼 */
+export const MOVE_MS = 260;
 const ENTER_MS = 220;
 const ENTER_DELAY_MS = 120;
 const EXIT_MS = 150;
@@ -99,13 +102,15 @@ const SLOT = '[data-testid="leading-region-slot"]';
 const PANE = '[data-testid="split-group-child"] [data-testid^="workspace-pane-"]';
 const HEADER_ID = "composer-dock-header";
 const HEADER = `[data-testid="${HEADER_ID}"]`;
+const COMPOSER = '[data-testid="message-input-root"]';
 const HANDLES = '[data-testid="workspace-split-resize-handle"]';
 
 /** 막대 아이콘의 가운데(20px)와 펼친 사이드바 아이콘의 가운데(24px)의 차이 */
-const RAIL_SHIFT = 4;
+export const RAIL_SHIFT = 4;
 /** 막대와 펼친 사이드바에서 자리나 모양이 다른 것 */
 const CHANGING = [
   '[data-testid="sidebar-top-chrome"] [role="button"]:not([data-testid="menu-button"])',
+  '[data-my-more="plugins"]',
   '[data-testid="sidebar-usage"]',
   '[data-testid="sidebar-project-list"]',
   '[data-testid="sidebar-no-project-group"]',
@@ -126,7 +131,7 @@ export function ease(time: number): number {
   }
   return 3 * (1 - low) * low ** 2 + low ** 3;
 }
-const CURVE = Array.from({ length: STEPS + 1 }, (_, i) => ease(i / STEPS));
+export const CURVE = Array.from({ length: STEPS + 1 }, (_, i) => ease(i / STEPS));
 
 export function motionCss(on: string): string {
   const slide = `${on}[${SLIDE_ATTRIBUTE}] ${SHELL}`;
@@ -180,7 +185,8 @@ function withoutHeader({ el, rect }: Placed): Pane {
     (child) => child.getAttribute("data-testid") === HEADER_ID || child.querySelector(HEADER),
   );
   const top = index < 0 ? 0 : (children[index + 1]?.offsetTop ?? 0);
-  return { el, top, rect: { ...rect, y: rect.y + top, h: rect.h - top } };
+  const chat = place(el.querySelector(COMPOSER));
+  return { el, top, inset: chat && chat.rect.x - rect.x, rect: { ...rect, y: rect.y + top, h: rect.h - top } };
 }
 
 export interface MotionEngine {
@@ -249,13 +255,13 @@ export function createMotion(railAttribute: string): MotionEngine {
   };
 
   /** 판은 옛 자리에서 새 자리로 늘이고, 안쪽은 거꾸로 되돌려 글자가 찌그러지지 않게 한다. */
-  function movePane({ el, rect: to, top }: Pane, was: Rect, delay: number) {
+  function movePane({ el, rect: to, top, inset }: Pane, { rect: was, inset: wasInset }: Pane, delay: number) {
     if (same(was, to) || to.w < 2 || to.h < 2) return;
     const timing: Timing = { duration: MOVE_MS, delay, fill: "backwards" };
     const at = CURVE.map((e) => {
       const w = was.w + (to.w - was.w) * e;
       const h = was.h + (to.h - was.h) * e;
-      return { x: (was.x - to.x) * (1 - e), y: (was.y - to.y) * (1 - e), w, sx: w / to.w, sy: h / to.h };
+      return { e, x: (was.x - to.x) * (1 - e), y: (was.y - to.y) * (1 - e), w, sx: w / to.w, sy: h / to.h };
     });
     // 제목 줄은 칸과 따로 움직이므로 그 높이까지는 옆으로 넘쳐도 자르지 않는다.
     const clip = `polygon(-9999px -9999px, 9999px -9999px, 9999px ${top}px, 100% ${top}px, 100% 100%, 0 100%, 0 ${top}px, -9999px ${top}px)`;
@@ -271,12 +277,14 @@ export function createMotion(railAttribute: string): MotionEngine {
     const children = Array.from(el.children);
     children.forEach((child, index) => {
       const title = top > 0 && child.offsetTop < top;
-      // 대화는 가운데에 맞춰져 있어 가운데를, 탭 줄과 터미널은 왼쪽을 붙든다.
+      // 폭이 바뀌면 대화의 줄도 다시 나뉘므로, 읽던 왼쪽 끝이 옛 자리에서 새 자리로 이어지게 한다.
+      // 대화가 없으면 가운데를, 탭 줄과 터미널은 왼쪽을 붙든다.
       const centered = index === children.length - 1 && !child.querySelector(".xterm");
       play(
         child,
-        at.map(({ x, y, w, sx, sy }) => {
-          const dx = title ? -x : centered ? (w - to.w) / 2 : 0;
+        at.map(({ e, x, y, w, sx, sy }) => {
+          const middle = inset === null || wasInset === null ? (w - to.w) / 2 : (wasInset - inset) * (1 - e);
+          const dx = title ? -x : centered ? middle : 0;
           const dy = title ? -y : 0;
           return {
             transformOrigin: `${-child.offsetLeft}px ${top - child.offsetTop}px`,
@@ -323,8 +331,11 @@ export function createMotion(railAttribute: string): MotionEngine {
       return;
     }
     // 위아래 단추는 막대와 펼친 사이드바에서 높이가 같다. 자리가 바뀌는 것만 서서히 보인다.
+    // 접을 때는 밀려나는 사본(`rail-ghost.ts`)이 흐려진 다음에 나타나, 두 아이콘이 겹쳐 보이지 않게 한다.
+    const frames: Frame[] = [{ opacity: 0 }, { opacity: 1 }];
+    if (side.rect.w < was) frames.splice(1, 0, { opacity: 0, offset: 0.35 });
     for (const el of Array.from(side.el.querySelectorAll(CHANGING))) {
-      play(el, [{ opacity: 0 }, { opacity: 1 }], { duration: MOVE_MS, easing: "ease-out" });
+      play(el, frames, { duration: MOVE_MS, easing: "ease-out" });
     }
   }
 
@@ -385,7 +396,7 @@ export function createMotion(railAttribute: string): MotionEngine {
     for (const [id, pane] of now.panes) {
       const was = before.panes.get(id);
       if (was) {
-        movePane(pane, was.rect, delay);
+        movePane(pane, was, delay);
       } else if (known) {
         play(
           pane.el,
