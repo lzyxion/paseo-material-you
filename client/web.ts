@@ -369,7 +369,8 @@ function css(look: Look, roles: Roles, url: string | null): string {
       `${canvas}:has(${title}) { padding: 0 ${RIM + edge}px ${RIM + edge}px ${edge}px; }`,
       `${canvas}:has(${title})::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: ${TITLE}px; background: ${sidebarFace}; }`,
       `${canvas}:has(${title})::after { ${holeFrame(RIM)} }`,
-      `${canvas} > [${BAND}] { inset: ${TITLE}px var(--my-band-right) 0 0; height: auto; background: none;
+      // 위로 빠지는 동안 아래쪽 그림자가 창 안으로 올라오지 않게 창 밖까지 늘려 둔다.
+      `${canvas} > [${BAND}] { inset: ${TITLE}px var(--my-band-right) ${-2 * (TITLE + edge)}px 0; height: auto; background: none;
         border-radius: ${curve}px ${curve}px 0 0; box-shadow: 0 0 0 ${TITLE + edge}px ${sidebarFace}; }`,
       `${canvas} ${title} { background-color: transparent !important; clip-path: none; }`,
       `${canvas} ${title} [data-testid="screen-header-row"] { border-bottom-color: transparent; }`,
