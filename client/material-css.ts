@@ -154,6 +154,9 @@ export function materialCss(on: string, roles: Roles): string {
 
     // 탭 줄과 탐색기 머리줄은 바탕의 밝기로 이미 나뉘어 있어 선을 지운다.
     `${at(id("workspace-tabs-row"), id("changes-repository-header"), id("changes-header"))} { --colors-border: transparent; border-color: transparent !important; }`,
+    // 우측 사이드바: 탭 줄 아래의 1px 상자, 파일 머리줄 아래, 커밋 목록 위
+    `${at(`${id("workspace-explorer-sidebar")} > :first-child > div > div:last-child:empty`)} { background-color: transparent !important; }`,
+    `${at(id("files-pane-header"), `div:has(> ${id("commits-section-header")})`)} { border-color: transparent !important; }`,
 
     // 스위치: 52×32의 비율을 지키며 39×24로 줄인다. 데스크톱의 촘촘한 줄에 맞춘 크기다.
     `${at('[role="switch"]')} { --u: 0.75px; }`,
