@@ -121,6 +121,10 @@ export function materialCss(on: string, roles: Roles): string {
     `${at(codeBlock)} { padding: 16px !important; border-radius: ${SHAPE.large}px !important; background-color: var(--md-surface-container) !important; }`,
     `${at(`${codeBlock} [role="button"]`)} { width: 28px; height: 28px; align-items: center; justify-content: center; background-color: var(--md-secondary-container) !important; }`,
 
+    // 터미널: 글자가 칸의 가장자리에 붙지 않게 한다. 오른쪽에는 스크롤 막대 자리가 이미 있다.
+    // 감싼 상자에 여백을 줘야 터미널이 줄어든 크기를 알아채고 줄 수를 다시 맞춘다.
+    `${at(`:has(> ${id("terminal-surface")})`)} { padding: 8px 4px 8px 12px !important; }`,
+
     // 체크박스: 모서리 2px. 비었을 때는 테두리만, 고르면 primary로 채운다.
     `${at(taskBox)} { appearance: none; box-sizing: border-box; width: 16px !important; height: 16px !important; margin: 0 8px 2px 0 !important;
       border: 2px solid var(--colors-foreground-muted) !important; border-radius: 2px !important; background: none !important; }`,
