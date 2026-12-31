@@ -14,6 +14,8 @@ interface Timing {
   pseudoElement?: string;
 }
 interface Motion {
+  startTime: number | null;
+  currentTime: number | null;
   cancel(): void;
   finished: Promise<unknown>;
 }
@@ -66,6 +68,8 @@ interface MotionGlobals {
   };
   matchMedia(query: string): { matches: boolean };
   getComputedStyle(node: El, pseudoElement?: string): { content: string; width: string; height: string; clipPath: string };
+  setTimeout(task: () => void, ms: number): number;
+  clearTimeout(timer: number): void;
   ResizeObserver: new (callback: () => void) => Observer;
 }
 interface Rect {
@@ -83,6 +87,8 @@ interface Pane extends Placed {
   top: number;
   /** 가운데에 맞춰진 대화의 왼쪽 끝이 칸에서 떨어진 거리. 대화가 없으면 null */
   inset: number | null;
+  /** 제목과 탭 줄을 뺀 안쪽(대화, 터미널)의 자리 */
+  body: Rect | null;
 }
 interface Snapshot {
   /** 이 값이 달라질 때만 움직인다. 경계선을 끌거나 창 크기를 바꾸는 동안에는 손을 바로 따라가야 한다. */
@@ -112,6 +118,9 @@ const HEAVY = "iframe, webview, video, audio, object, embed";
 export const MOVE_MS = 260;
 const ENTER_MS = 220;
 const ENTER_DELAY_MS = 120;
+/** 좁아지는 칸의 안쪽을 옛 폭으로 붙들어 두는 시간. 이때면 칸이 거의 다 줄어 있다. */
+const HOLD_MS = 185;
+const HOLD = "data-my-hold";
 const EXIT_MS = 150;
 /** 닫히는 칸이 먼저 줄어든 뒤 이웃이 미끄러진다. */
 const AFTER_EXIT_MS = 120;
@@ -163,7 +172,7 @@ export function motionCss(on: string): string {
   const still = "@media (prefers-reduced-motion: no-preference)";
   return [
     // 물려주면 값이 바뀔 때마다 사이드바의 모든 요소를 다시 계산하므로, 쓰는 요소마다 직접 적는다.
-    ...["--my-slide", "--my-slide-to"].map(
+    ...["--my-slide", "--my-slide-to", "--my-hold"].map(
       (name) => `@property ${name} { syntax: "<length>"; inherits: false; initial-value: 0px; }`,
     ),
     // 자리는 이미 새 폭으로 잡아 두고, 사이드바의 판만 넓은 쪽 폭으로 두었다가 밀어 넣거나 뺀다.
@@ -171,6 +180,7 @@ export function motionCss(on: string): string {
     `${panel} { width: var(--my-slide) !important; min-width: 0 !important; overflow: hidden; }`,
     `${panel} > div { width: var(--my-slide-to) !important; min-width: 0 !important; }`,
     `${slide} [data-testid="workspace-shell"] { clip-path: none; }`,
+    `[${HOLD}] { width: var(--my-hold) !important; min-width: 0 !important; max-width: none !important; align-self: flex-start !important; }`,
     `${slide} [data-testid="dock-divider-right"], ${slide} [data-testid="left-sidebar-resize-handle"] { opacity: 0; }`,
     `[${GHOST}] { background: color-mix(in srgb, var(--my-surface0, transparent) 90%, transparent); border-radius: ${SHAPE.large}px; }`,
     `[${EXPLORER_GHOST}] { background: var(--colors-surface-sidebar) !important; }`,
@@ -211,7 +221,8 @@ function withoutHeader({ el, rect }: Placed): Pane {
   );
   const top = index < 0 ? 0 : (children[index + 1]?.offsetTop ?? 0);
   const chat = place(el.querySelector(COMPOSER));
-  return { el, top, inset: chat && chat.rect.x - rect.x, rect: { ...rect, y: rect.y + top, h: rect.h - top } };
+  const body = place(children[children.length - 1])?.rect ?? null;
+  return { el, top, body, inset: chat && chat.rect.x - rect.x, rect: { ...rect, y: rect.y + top, h: rect.h - top } };
 }
 
 export interface MotionEngine {
@@ -298,7 +309,8 @@ export function createMotion(railAttribute: string): MotionEngine {
    * 판은 옛 자리에서 새 자리로 늘이고, 안쪽은 거꾸로 되돌려 글자가 찌그러지지 않게 한다.
    * `newTitle`이면 제목 줄이 방금 생긴 것이라, 제자리에 두지 않고 판의 위쪽 끝에 붙어 내려오게 한다.
    */
-  function movePane({ el, rect: to, top, inset }: Pane, { rect: was, inset: wasInset }: Pane, delay: number, newTitle: boolean) {
+  function movePane(pane: Pane, { rect: was, inset: wasInset, body: wasBody }: Pane, delay: number, newTitle: boolean, hold: boolean) {
+    const { el, rect: to, top, inset, body: toBody } = pane;
     if (same(was, to) || to.w < 2 || to.h < 2) return;
     const timing: Timing = { duration: MOVE_MS, delay, fill: "backwards" };
     const at = CURVE.map((e) => {
@@ -308,7 +320,7 @@ export function createMotion(railAttribute: string): MotionEngine {
     });
     // 제목 줄은 칸과 따로 움직이므로 그 높이까지는 옆으로 넘쳐도 자르지 않는다.
     const clip = `polygon(-9999px -9999px, 9999px -9999px, 9999px ${top}px, 100% ${top}px, 100% 100%, 0 100%, 0 ${top}px, -9999px ${top}px)`;
-    play(
+    const outer = play(
       el,
       at.map(({ x, y, sx, sy }) => ({
         transformOrigin: `0 ${top}px`,
@@ -318,24 +330,74 @@ export function createMotion(railAttribute: string): MotionEngine {
       timing,
     );
     const children = Array.from(el.children);
-    children.forEach((child, index) => {
+    const body = children[children.length - 1];
+    // 제목이 한 줄과 두 줄 사이에서 바뀌면 그 위의 높이도 달라진다. 안쪽이 칸의 위쪽 끝을 따라가면 대화가 뚝
+    // 떨어졌다 올라오므로, 대화는 아래쪽 끝을, 나머지는 위쪽 끝을 옛 자리에서 이어지게 한다.
+    const drop =
+      !wasBody || !toBody ? null : inset === null ? wasBody.y - toBody.y : wasBody.y + wasBody.h - toBody.y - toBody.h;
+    /** `shift`는 대화의 왼쪽 끝을 원래 자리에서 옮겨 둘 거리 */
+    const counter = (child: El, shift: (step: (typeof at)[number]) => number) => {
       const title = top > 0 && child.offsetTop < top;
-      // 폭이 바뀌면 대화의 줄도 다시 나뉘므로, 읽던 왼쪽 끝이 옛 자리에서 새 자리로 이어지게 한다.
-      // 대화가 없으면 가운데를, 탭 줄과 터미널은 왼쪽을 붙든다.
-      const centered = index === children.length - 1 && !child.querySelector(".xterm");
-      play(
+      return play(
         child,
-        at.map(({ e, x, y, w, sx, sy }) => {
-          const middle = inset === null || wasInset === null ? (w - to.w) / 2 : (wasInset - inset) * (1 - e);
-          const dx = title ? -x : centered ? middle : 0;
-          const dy = title && !newTitle ? -y : 0;
+        at.map((step) => {
+          const { e, x, y, sx, sy } = step;
+          const dx = title ? -x : shift(step);
+          const slip = child === body && !title && drop !== null ? drop * (1 - e) - y : 0;
+          const dy = title && !newTitle ? -y : slip;
           return {
+            // 제목 아래로 들어간 만큼은 가린다.
+            ...(slip < 0 ? { clipPath: `inset(${-slip}px -9999px -9999px)` } : { clipPath: "inset(0px -9999px -9999px)" }),
             transformOrigin: `${-child.offsetLeft}px ${top - child.offsetTop}px`,
             transform: `translate(${dx / sx}px, ${dy / sy}px) scale(${1 / sx}, ${1 / sy})`,
           };
         }),
         timing,
       );
+    };
+    // 폭이 바뀌면 대화의 줄도 다시 나뉘므로, 읽던 왼쪽 끝이 옛 자리에서 새 자리로 이어지게 한다.
+    // 대화가 없으면 가운데를, 탭 줄과 터미널은 왼쪽을 붙든다.
+    const centered = (child: El) => child === body && !child.querySelector(".xterm");
+    if (!hold || to.w >= was.w - 1) {
+      for (const child of children) {
+        counter(child, ({ e, w }) => {
+          if (!centered(child)) return 0;
+          return inset === null || wasInset === null ? (w - to.w) / 2 : (wasInset - inset) * (1 - e);
+        });
+      }
+      return;
+    }
+    // 좁아질 때 안쪽을 바로 새 폭으로 두면 칸이 줄어드는 동안 스크롤바와 대화가 오른쪽 끝에서 떨어져 보인다.
+    // 칸이 거의 줄어들 때까지 옛 폭으로 두고 넘치는 만큼만 가린다.
+    const held = children.filter((child) => !(top > 0 && child.offsetTop < top));
+    for (const child of held) {
+      vars.set(child, "--my-hold", `${was.w}px`);
+      child.setAttribute(HOLD, "");
+    }
+    const first = children.map((child) => counter(child, () => 0));
+    const free = () => {
+      for (const child of held) child.removeAttribute(HOLD);
+    };
+    const timer = web!.setTimeout(() => {
+      free();
+      const now = ease(Math.min(1, Math.max(0, Number(outer.currentTime ?? 0) / MOVE_MS)));
+      const chat = place(el.querySelector(COMPOSER));
+      const newInset = chat && chat.rect.x - to.x;
+      // 붙들고 있는 동안 잰 값이 다음 움직임의 시작점으로 남지 않게 한다.
+      if (last) last = snapshot();
+      children.forEach((child, i) => {
+        first[i]?.cancel();
+        const motion = counter(child, ({ e }) =>
+          centered(child) && newInset !== null && wasInset !== null && now < 1
+            ? (wasInset - newInset) * Math.min(1, (1 - e) / (1 - now))
+            : 0,
+        );
+        motion.startTime = outer.startTime;
+      });
+    }, HOLD_MS + delay);
+    clear.push(() => {
+      web!.clearTimeout(timer);
+      free();
     });
   }
 
@@ -516,10 +578,11 @@ export function createMotion(railAttribute: string): MotionEngine {
     stop();
     setSliding(null);
     const known = [...now.panes.keys()].some((id) => before.panes.has(id));
+    const steady = [...now.panes.keys()].join() === [...before.panes.keys()].join();
     for (const [id, pane] of now.panes) {
       const was = before.panes.get(id);
       if (was) {
-        movePane(pane, was, delay, !before.header && now.header !== null);
+        movePane(pane, was, delay, !before.header && now.header !== null, steady);
       } else if (known) {
         play(
           pane.el,
