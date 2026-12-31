@@ -297,10 +297,12 @@ function css(look: Look, roles: Roles, url: string | null): string {
     rules.push(
       `${pane} { margin: ${GAP / 2}px; border-radius: ${RADIUS}px; overflow: hidden; ${ring("")} }`,
       // 간격이 칸을 나누므로 그 가운데의 구분선은 지운다. 끌어서 크기를 바꾸는 자리는 그대로 남는다.
-      `${shell} [data-testid="workspace-split-resize-handle"] { background-color: transparent !important; }`,
+      // 구분선의 1px은 당겨 없앤다. 가로로 나눴는지 세로로 나눴는지에 따라 한쪽 여백만 효과가 있다.
+      `${shell} [data-testid="workspace-split-resize-handle"] { margin: -1px 0 0 -1px; background-color: transparent !important; }`,
       // 폭이 고정된 곳은 여백 대신 잘라내어 배치를 건드리지 않는다.
       `${sidebar}, ${explorer} { clip-path: inset(${GAP / 2}px round ${RADIUS}px); }`,
-      `${header} { clip-path: inset(${GAP / 2}px ${GAP / 2}px 0 round ${RADIUS}px); }`,
+      // 제목 줄 아래의 틈도 다른 쪽처럼 양쪽이 반씩 낸다.
+      `${header} { clip-path: inset(${GAP / 2}px ${GAP / 2}px 0 round ${RADIUS}px); margin-bottom: ${GAP / 2}px; }`,
     );
   }
   if (hug) rules.push(...hugRules());
@@ -316,13 +318,15 @@ function css(look: Look, roles: Roles, url: string | null): string {
     const screen = `${shell} :has(> ${title})`;
     const edge = look.tiles ? GAP / 2 : 0;
     const rim = hug ? RIM : 0;
+    // 사이드바도 타일일 때는 창 가장자리와 사이드바 쪽의 여백 절반이 이미 있다.
+    const side = hug ? 2 * edge : edge;
     const radius = look.tiles ? RADIUS : hug ? RADIUS + edge : 0;
     return [
       `${shell} :has(${title}) { background-color: transparent !important; }`,
       `${screen} { isolation: isolate; clip-path: inset(0); }`,
       `${shell} ${title} { background-color: ${sidebarFace} !important; }`,
       `${shell} ${title} [data-testid="screen-header-row"] { border-bottom-color: transparent; }`,
-      `${screen} > ${title} + div { margin: ${edge}px ${2 * edge}px ${2 * edge + rim}px; border-radius: ${radius}px; overflow: hidden; background-color: ${paneFace}; }`,
+      `${screen} > ${title} + div { margin: ${2 * edge}px ${side}px ${side + rim}px; border-radius: ${radius}px; overflow: hidden; background-color: ${paneFace}; }`,
       // 설정 창이 떠 있는 동안 Paseo가 이 제목 줄에 접기 단추를 하나 더 그린다.
       `${shell} [aria-hidden="true"] ${title} [data-testid="menu-button"] { visibility: hidden; }`,
       hug ? `${screen}::after { ${holeFrame(0)} }` : "",
@@ -331,7 +335,8 @@ function css(look: Look, roles: Roles, url: string | null): string {
 
   /** 작업 영역 둘레의 판. 구멍 하나를 뺀 나머지를 그림자로 칠하고, 이미 판이 있는 쪽(위와 사이드바)으로 번지는 것은 잘라낸다. */
   function holeFrame(right: number): string {
-    const curve = RADIUS + (look.tiles ? GAP / 2 : 0);
+    // 곡선은 안쪽 칸의 모서리와 중심이 같아야 틈이 고르다.
+    const curve = RADIUS + (look.tiles ? GAP : 0);
     return `content: ""; position: absolute; inset: ${TITLE}px ${right}px ${RIM}px 0; pointer-events: none;
       clip-path: inset(0 ${-right}px ${-RIM}px 0); border-radius: ${curve}px;
       box-shadow: 0 0 0 ${curve}px ${sidebarFace};`;
@@ -341,7 +346,6 @@ function css(look: Look, roles: Roles, url: string | null): string {
   function hugRules(): string[] {
     const edge = look.tiles ? GAP / 2 : 0;
     const tile = look.tiles ? RADIUS : 0;
-    // 곡선은 바깥 타일의 모서리와 중심이 같아야 틈이 고르다.
     const curve = RADIUS + edge;
     const title = '[data-testid="composer-dock-header"]';
     const panel = '[data-testid="file-explorer-panel"]';
@@ -373,8 +377,8 @@ function css(look: Look, roles: Roles, url: string | null): string {
         background: ${sidebarFace}; border-radius: ${tile}px; margin: 0 ${edge}px; }`,
 
       `${titledPane} { isolation: isolate; margin-top: 0; background-color: transparent !important; box-shadow: none; border-radius: 0 0 ${tile}px ${tile}px; }`,
-      `${titledPane} ${title} { margin-bottom: ${edge}px; }`,
-      `${titledPane}::before { content: ""; position: absolute; z-index: -1; pointer-events: none; inset: ${TITLE + edge}px 0 0;
+      `${titledPane} ${title} { margin-bottom: ${2 * edge}px; }`,
+      `${titledPane}::before { content: ""; position: absolute; z-index: -1; pointer-events: none; inset: ${TITLE + 2 * edge}px 0 0;
         border-radius: ${tile}px; background: ${paneFace}; ${tile ? ring("inset") : ""} }`,
 
       // 탐색기의 탭 줄은 제목 줄과 같은 높이라, 그 부분은 비워 띠가 그대로 비치게 한다.
