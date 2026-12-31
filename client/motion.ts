@@ -40,7 +40,15 @@ interface El {
   append(child: El): void;
   prepend(child: El): void;
   remove(): void;
+  replaceWith(node: El): void;
   animate(frames: Frame[], timing: Timing): Motion;
+}
+interface Input {
+  target: El;
+  key?: string;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  altKey?: boolean;
 }
 interface Observer {
   observe(target: El): void;
@@ -52,11 +60,12 @@ interface MotionGlobals {
     body: El;
     querySelector(selector: string): El | null;
     querySelectorAll(selector: string): ArrayLike<El>;
-    addEventListener(type: "scroll", listener: (event: { target: El }) => void, capture: true): void;
-    removeEventListener(type: "scroll", listener: (event: { target: El }) => void, capture: true): void;
+    createElement(tag: "div"): El;
+    addEventListener(type: string, listener: (event: Input) => void, capture: true): void;
+    removeEventListener(type: string, listener: (event: Input) => void, capture: true): void;
   };
   matchMedia(query: string): { matches: boolean };
-  getComputedStyle(node: El, pseudoElement?: string): { content: string; width: string; clipPath: string };
+  getComputedStyle(node: El, pseudoElement?: string): { content: string; width: string; height: string; clipPath: string };
   ResizeObserver: new (callback: () => void) => Observer;
 }
 interface Rect {
@@ -93,6 +102,11 @@ const GHOST = "data-my-ghost";
 /** 닫힌 탐색기의 사본. 제목 줄과 한 띠로 이어져 있었으면 값이 `band`다. */
 const EXPLORER_GHOST = "data-my-explorer-ghost";
 const EXPLORER = '[data-testid="file-explorer-panel"]';
+/** 한 줄 제목이 없어질 때 그 바탕 대신 세우는 띠. 모양은 배치마다 달라 `web.ts`가 정한다. */
+export const BAND = "data-my-band";
+const TABS = '[data-testid="workspace-tabs-scroll"]';
+/** WebGL로 그린 화면은 복제하면 비어 있다. */
+const TERMINAL_CANVAS = ".xterm canvas";
 const HEAVY = "iframe, webview, video, audio, object, embed";
 /** 넓은 판이 한 프레임에 너무 멀리 뛰지 않을 만큼 */
 export const MOVE_MS = 260;
@@ -214,11 +228,18 @@ export function createMotion(railAttribute: string): MotionEngine {
   let from: { shot: Snapshot; until: number } | null = null;
   let running: Motion[] = [];
   let watched = new Set<El>();
-  let explorerGhost: El | null = null;
+  /** 움직이는 동안만 세워 둔 것을 치우는 일. 두 번 불려도 된다. */
+  let clear: (() => void)[] = [];
   /** 탐색기 안의 스크롤 자리. 닫힌 뒤에는 0으로 읽혀서 미리 적어 둔다. */
   const scrolled = new WeakMap<El, number>();
-  const onScroll = ({ target }: { target: El }) => {
+  const onScroll = ({ target }: Input) => {
     if (last?.explorer?.el.contains(target)) scrolled.set(target, target.scrollTop);
+  };
+  /** 탐색기 탭의 폭. 닫히면 Paseo가 폭 0에 맞춰 다시 정하므로, 닫는 단추나 단축키를 누를 때 적어 둔다. */
+  let tabWidths: number[] = [];
+  const onPress = ({ key, ctrlKey, metaKey, altKey }: Input) => {
+    if (!last?.explorer || (key && !ctrlKey && !metaKey && !altKey && key !== "Enter" && key !== " ")) return;
+    tabWidths = Array.from(last.explorer.el.querySelector(TABS)?.children ?? [], (tab) => tab.offsetWidth);
   };
 
   function snapshot(): Snapshot | null {
@@ -269,12 +290,15 @@ export function createMotion(railAttribute: string): MotionEngine {
   const stop = () => {
     for (const motion of running) motion.cancel();
     running = [];
-    explorerGhost?.remove();
-    explorerGhost = null;
+    for (const task of clear) task();
+    clear = [];
   };
 
-  /** 판은 옛 자리에서 새 자리로 늘이고, 안쪽은 거꾸로 되돌려 글자가 찌그러지지 않게 한다. */
-  function movePane({ el, rect: to, top, inset }: Pane, { rect: was, inset: wasInset }: Pane, delay: number) {
+  /**
+   * 판은 옛 자리에서 새 자리로 늘이고, 안쪽은 거꾸로 되돌려 글자가 찌그러지지 않게 한다.
+   * `newTitle`이면 제목 줄이 방금 생긴 것이라, 제자리에 두지 않고 판의 위쪽 끝에 붙어 내려오게 한다.
+   */
+  function movePane({ el, rect: to, top, inset }: Pane, { rect: was, inset: wasInset }: Pane, delay: number, newTitle: boolean) {
     if (same(was, to) || to.w < 2 || to.h < 2) return;
     const timing: Timing = { duration: MOVE_MS, delay, fill: "backwards" };
     const at = CURVE.map((e) => {
@@ -304,7 +328,7 @@ export function createMotion(railAttribute: string): MotionEngine {
         at.map(({ e, x, y, w, sx, sy }) => {
           const middle = inset === null || wasInset === null ? (w - to.w) / 2 : (wasInset - inset) * (1 - e);
           const dx = title ? -x : centered ? middle : 0;
-          const dy = title ? -y : 0;
+          const dy = title && !newTitle ? -y : 0;
           return {
             transformOrigin: `${-child.offsetLeft}px ${top - child.offsetTop}px`,
             transform: `translate(${dx / sx}px, ${dy / sy}px) scale(${1 / sx}, ${1 / sy})`,
@@ -360,15 +384,17 @@ export function createMotion(railAttribute: string): MotionEngine {
 
   /**
    * 제목 줄의 바탕과 둥근 구멍. 왼쪽 끝은 사이드바를, 오른쪽 끝은 탐색기를 따라가게 늘인다.
+   * `drop`은 한 줄 제목이 새로 생기면서 작업 영역이 내려간 만큼이다. 바탕도 그만큼 위에서 내려온다.
    * 구멍은 탐색기가 있으면 작업 영역 안쪽의 상자에 그려지므로 칸에서 거슬러 올라가며 찾는다.
    */
-  function moveFrame({ canvas, panes }: Snapshot, left: number, right: number) {
+  function moveFrame({ canvas, panes }: Snapshot, left: number, right: number, drop: number) {
     const boxes: El[] = [];
     for (let el = [...panes.values()][0]?.el.parentElement; el && el !== canvas.el; el = el.parentElement) boxes.push(el);
     for (const el of [...boxes, canvas.el]) {
       for (const pseudoElement of ["::before", "::after"]) {
-        const { content, width } = web!.getComputedStyle(el, pseudoElement);
+        const { content, width, height } = web!.getComputedStyle(el, pseudoElement);
         const wide = Number.parseFloat(width);
+        const tall = Number.parseFloat(height);
         if (content === "none" || !(wide > 0)) continue;
         // 소수점 자리에서 맞닿은 두 면 사이로 배경이 비치지 않게, 바탕은 사이드바 밑으로 조금 넣는다.
         // 바탕은 탐색기 밑까지 깔려 있어 오른쪽 끝이 움직이지 않는다.
@@ -378,12 +404,36 @@ export function createMotion(railAttribute: string): MotionEngine {
           CURVE.map((e) => {
             const start = left * (1 - e) - (band ? 2 : 0);
             const end = band ? 0 : right * (1 - e);
-            return { transformOrigin: "0 0", transform: `translateX(${start}px) scaleX(${(wide + end - start) / wide})` };
+            const up = drop * (1 - e);
+            const scale = `scale(${(wide + end - start) / wide}, ${band ? 1 : (tall + up) / tall})`;
+            return { transformOrigin: "0 0", transform: `translate(${start}px, ${-up}px) ${scale}` };
           }),
           { duration: MOVE_MS, pseudoElement },
         );
       }
     }
+  }
+
+  /** 한 줄 제목이 두 줄로 바뀌면 그 바탕이 바로 없어져 배경이 드러난다. 본문의 위쪽 끝을 따라 위로 빠지게 한다. */
+  function leaveBand({ canvas, explorer }: Snapshot, left: number, right: number, rise: number) {
+    const band = document.createElement("div");
+    const side = explorer?.rect.w ?? 0;
+    const wide = canvas.rect.w - side;
+    band.setAttribute(BAND, "");
+    band.style.cssText = `--my-band: ${rise}px; --my-band-right: ${side}px;`;
+    canvas.el.prepend(band);
+    const motion = play(
+      band,
+      CURVE.map((e) => {
+        const start = left * (1 - e);
+        const scale = (wide + right * (1 - e) - start) / wide;
+        return { transformOrigin: "0 0", transform: `translate(${start}px, ${-rise * e}px) scaleX(${scale})` };
+      }),
+      { duration: MOVE_MS, fill: "forwards" },
+    );
+    const done = () => band.remove();
+    clear.push(done);
+    motion.finished.then(done, done);
   }
 
   /** 탐색기는 닫는 순간 화면에서 빠진다. 사본을 같은 자리에 세워 본문과 같은 박자로 밀어낸다. */
@@ -407,14 +457,31 @@ export function createMotion(railAttribute: string): MotionEngine {
     // 닫히면서 안쪽 폭이 0이 되어 있다.
     const inner = ghost.children[0];
     if (inner) inner.style.cssText = `width: ${rect.w}px;`;
+    const tabs = Array.from(ghost.querySelector(TABS)?.children ?? []);
+    if (tabs.length === tabWidths.length) {
+      tabs.forEach((tab, i) => (tab.style.cssText = `flex: none; width: ${tabWidths[i]}px; min-width: 0; max-width: none;`));
+    }
+    // 터미널은 실제 캔버스를 잠깐 빌려 온다. 그 자리에는 빈 사본을 두었다가 되돌린다.
+    const blanks = Array.from(ghost.querySelectorAll(TERMINAL_CANVAS));
+    const lent = Array.from(el.querySelectorAll(TERMINAL_CANVAS)).flatMap((real, i) => {
+      const blank = blanks[i];
+      return blank ? [{ real, blank, spot: real.cloneNode(true) }] : [];
+    });
+    for (const { real, blank, spot } of lent) {
+      real.replaceWith(spot);
+      blank.replaceWith(real);
+    }
     canvas.el.prepend(ghost);
     for (const { copy, top } of scrolls) copy.scrollTop = top;
-    explorerGhost = ghost;
     const motion = ghost.animate(
       CURVE.map((e) => ({ translate: `${rect.w * e}px 0` })),
       { duration: MOVE_MS, fill: "forwards" },
     );
-    const done = () => ghost.remove();
+    const done = () => {
+      for (const { real, spot } of lent.splice(0)) if (spot.isConnected) spot.replaceWith(real);
+      ghost.remove();
+    };
+    clear.push(done);
     motion.finished.then(done, done);
   }
 
@@ -452,7 +519,7 @@ export function createMotion(railAttribute: string): MotionEngine {
     for (const [id, pane] of now.panes) {
       const was = before.panes.get(id);
       if (was) {
-        movePane(pane, was, delay);
+        movePane(pane, was, delay, !before.header && now.header !== null);
       } else if (known) {
         play(
           pane.el,
@@ -469,11 +536,6 @@ export function createMotion(railAttribute: string): MotionEngine {
       const b = now.header.rect;
       moveHeader(now.header.el, a.x - b.x, a.x + a.w - b.x - b.w, delay);
     }
-    // 좁을 때 쓰던 두 줄 제목이 한 줄로 바뀌면 단추가 새로 생긴다. 칸이 지나가기 전에는 끝이 잘려 보인다.
-    if (!before.header && now.header) {
-      const tools = Array.from(now.header.el.querySelector('[data-testid="screen-header-row"]')?.children ?? []).slice(1).pop();
-      if (tools) play(tools, [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], { duration: MOVE_MS });
-    }
     // 경계선은 칸보다 먼저 새 자리에 가 있으므로 움직임이 끝난 뒤에 보인다.
     for (const handle of Array.from(now.canvas.el.querySelectorAll(HANDLES))) {
       play(handle, [{ opacity: 0 }, { opacity: 0 }], { duration: MOVE_MS + delay });
@@ -481,7 +543,11 @@ export function createMotion(railAttribute: string): MotionEngine {
     const left = before.canvas.rect.x - now.canvas.rect.x;
     const right = (now.explorer?.rect.w ?? 0) - (before.explorer?.rect.w ?? 0);
     if (Math.abs(left) >= 1) slideSide(now.side, before.side?.rect.w ?? 0);
-    if (Math.abs(left) >= 1 || Math.abs(right) >= 1) moveFrame(now, left, right);
+    // 작업 영역이 좁아지면 Paseo는 한 줄 제목을 칸 안의 두 줄 제목으로 바꾸고, 본문이 그 자리까지 올라온다.
+    const top = ({ panes }: Snapshot) => Math.min(...[...panes.values()].map(({ rect }) => rect.y));
+    const drop = known ? top(now) - top(before) : 0;
+    if (Math.abs(left) >= 1 || Math.abs(right) >= 1) moveFrame(now, left, right, now.header && !before.header ? Math.max(0, drop) : 0);
+    if (before.header && !now.header && drop <= -1) leaveBand(now, left, right, -drop);
     if (now.explorer && !before.explorer) {
       const { el, rect } = now.explorer;
       play(el, CURVE.map((e) => ({ translate: `${rect.w * (1 - e)}px 0` })), { duration: MOVE_MS });
@@ -532,6 +598,7 @@ export function createMotion(railAttribute: string): MotionEngine {
   }
   const reset = () => {
     document.removeEventListener("scroll", onScroll, true);
+    for (const type of ["pointerdown", "keydown"]) document.removeEventListener(type, onPress, true);
     observer.disconnect();
     watched = new Set();
     stop();
@@ -544,8 +611,10 @@ export function createMotion(railAttribute: string): MotionEngine {
     update(next) {
       if (enabled !== next) {
         enabled = next;
-        if (enabled) document.addEventListener("scroll", onScroll, true);
-        else reset();
+        if (enabled) {
+          document.addEventListener("scroll", onScroll, true);
+          for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, onPress, true);
+        } else reset();
       }
       // 워크스페이스를 새로 열었을 때 지켜볼 곳을 찾는다.
       if (enabled && !last?.canvas.el.isConnected) refresh();

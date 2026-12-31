@@ -6,7 +6,7 @@ import { loaderCss } from "./loader-css";
 import { createMarks } from "./marks";
 import { materialCss, SHAPE } from "./material-css";
 import { createSettingsModal, modalCss } from "./modal";
-import { createMotion, motionCss } from "./motion";
+import { BAND, createMotion, motionCss } from "./motion";
 import { railGhostCss } from "./rail-ghost";
 import { createRail } from "./rail";
 import { RAIL_ATTRIBUTE, railCss } from "./rail-css";
@@ -306,6 +306,10 @@ function css(look: Look, roles: Roles, url: string | null): string {
       `${header} { clip-path: inset(${GAP / 2}px ${GAP / 2}px 0 round ${RADIUS}px); margin-bottom: ${GAP / 2}px; }`,
     );
   }
+  // 배경은 칸보다 뒤에 있어야 하므로 작업 영역의 첫 자식으로 들어간다(`motion.ts`의 leaveBand).
+  const margin = look.tiles ? GAP / 2 : 0;
+  rules.push(`[${BAND}] { position: absolute; z-index: 0; pointer-events: none; inset: ${margin}px calc(var(--my-band-right) + ${margin}px) auto ${margin}px;
+    height: var(--my-band); background: ${sidebarFace}; border-radius: ${look.tiles ? RADIUS : 0}px ${look.tiles ? RADIUS : 0}px 0 0; }`);
   if (hug) rules.push(...hugRules());
   else rules.push(`${canvas} [data-testid="composer-dock-header"] { background-color: ${sidebarFace} !important; }`);
   rules.push(usageCss(on), chatCss(on), loaderCss(on));
@@ -365,6 +369,8 @@ function css(look: Look, roles: Roles, url: string | null): string {
       `${canvas}:has(${title}) { padding: 0 ${RIM + edge}px ${RIM + edge}px ${edge}px; }`,
       `${canvas}:has(${title})::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: ${TITLE}px; background: ${sidebarFace}; }`,
       `${canvas}:has(${title})::after { ${holeFrame(RIM)} }`,
+      `${canvas} > [${BAND}] { inset: ${TITLE}px var(--my-band-right) 0 0; height: auto; background: none;
+        border-radius: ${curve}px ${curve}px 0 0; box-shadow: 0 0 0 ${TITLE + edge}px ${sidebarFace}; }`,
       `${canvas} ${title} { background-color: transparent !important; clip-path: none; }`,
       `${canvas} ${title} [data-testid="screen-header-row"] { border-bottom-color: transparent; }`,
 
