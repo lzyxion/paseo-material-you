@@ -6,9 +6,9 @@ export const preferences = defineSettings({
   scope: "host",
   version: 1,
   schema: z.object({
-    /** library: 등록한 월페이퍼, image: 경로로 적은 이미지, file: TOML 테마 파일 */
-    // 예전 버전이 저장한, 지금은 없는 값(windows)도 library로 읽는다.
-    source: z.enum(["library", "image", "file"]).catch("library"),
+    /** library: 등록한 월페이퍼, file: TOML 테마 파일 */
+    // 예전 버전이 저장한, 지금은 없는 값(windows, image)도 library로 읽는다.
+    source: z.enum(["library", "file"]).catch("library"),
     path: z.string().default(""),
     /** source가 library일 때 쓰는 월페이퍼의 식별자 */
     libraryId: z.string().default(""),

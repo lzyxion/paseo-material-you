@@ -1,8 +1,8 @@
 import { useRpc, type PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { Icon, SettingsAction, SettingsCard, SettingsSection } from "@getpaseo/plugin/client/ui";
+import { Icon, SettingsCard, SettingsRow, SettingsSection } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, type ReactNode } from "react";
-import { Image, Pressable, View } from "react-native";
+import { Image, Pressable, Text, View } from "react-native";
 import {
   addWallpaperRpc,
   listWallpapersRpc,
@@ -57,8 +57,6 @@ export function useWallpapers(selected: string | null, onSelect: (id: string) =>
     add: () => adding.mutate(),
     draw: () => drawing.mutate(),
     remove: (id: string) => removing.mutate(id),
-    listError: say(adding.error ?? removing.error ?? items.error),
-    drawError: say(drawing.error),
     error: say(adding.error ?? drawing.error ?? removing.error ?? items.error),
   };
 }
@@ -149,41 +147,53 @@ interface Props {
   onSelect(id: string): void;
   /** 랜덤 이미지를 받을 주소. 비어 있으면 기본 서비스 */
   randomFrom: string;
+  /** 월페이퍼를 읽거나 저장하지 못한 까닭 */
+  error?: string | null;
   /** 목록 아래에 이어 붙일 설정 줄 */
   children?: ReactNode;
 }
 
-export function Wallpapers({ theme, selected, onSelect, randomFrom, children }: Props) {
+export function Wallpapers({ theme, selected, onSelect, randomFrom, error, children }: Props) {
   const { t } = useMessages();
   const library = useWallpapers(selected, onSelect);
+  const { colors, fontSize } = theme;
+  const button = (label: string, icon: string, disabled: boolean, onPress: () => void) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        height: 32,
+        paddingHorizontal: 14,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: colors.border,
+        opacity: disabled ? 0.5 : 1,
+      }}
+    >
+      <Icon name={icon} size={16} color={colors.foreground} />
+      <Text style={{ color: colors.foreground, fontSize: fontSize?.sm ?? 12 }}>{label}</Text>
+    </Pressable>
+  );
 
   return (
     <SettingsSection title={t("wallpaper")}>
       <SettingsCard>
-        <SettingsAction
-          label={t("addImage")}
-          hint={
-            canPickImages
-              ? t("addHint")
-              : t("addUnavailable")
-          }
-          error={library.listError}
-          actionLabel={library.adding ? t("adding") : t("chooseImage")}
-          disabled={!canPickImages || library.busy}
-          onPress={library.add}
-        />
-        <SettingsAction
-          label={t("randomWallpaper")}
-          hint={
-            randomFrom
-              ? t("randomHintCustom")
-              : t("randomHint")
-          }
-          error={library.drawError}
-          actionLabel={library.drawing ? t("downloading") : t("random")}
-          disabled={library.busy}
-          onPress={library.draw}
-        />
+        <SettingsRow
+          label={t("addWallpaper")}
+          hint={`${canPickImages ? t("addHint") : t("addUnavailable")}. ${randomFrom ? t("randomHintCustom") : t("randomHint")}`}
+          error={library.error ?? error}
+        >
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
+            {button(library.adding ? t("adding") : t("chooseImage"), "ImagePlus", !canPickImages || library.busy, library.add)}
+            {button(library.drawing ? t("downloading") : t("random"), "Shuffle", library.busy, library.draw)}
+          </View>
+        </SettingsRow>
         <WallpaperGrid theme={theme} library={library} padding={16} />
         {children}
       </SettingsCard>

@@ -6,7 +6,7 @@ Requires Paseo 0.23.0 or later. Select Material You in Settings > Appearance. Th
 
 ## What it changes
 
-- **Color source**: an image you add, a path to a JPEG or PNG file, or a TOML theme file.
+- **Color source**: an image you add or a TOML theme file.
 - **Wallpaper**: download a random image, or change the wallpaper automatically every 10 minutes to every day.
 - **Sidebar**: collapses to a rail of project icons. A ring marks a project with running agents, and a dot marks one that needs a reply, failed, or has news.
 - **Windows**: settings, plugins, schedules, and screens that plugins open from the top of the sidebar appear as a centered window over the workspace. Click outside or press Esc to close it. The conversation behind the window pauses until you close it.

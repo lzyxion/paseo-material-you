@@ -6,6 +6,7 @@ import {
   SettingsSelect,
   SettingsSwitch,
 } from "@getpaseo/plugin/client/ui";
+import { useState } from "react";
 import { Text } from "react-native";
 import { useAppearance, type Values } from "./appearance";
 import { type Label, useMessages } from "./messages";
@@ -16,7 +17,6 @@ import { Wallpapers } from "./wallpapers";
 type Choices = { label: Label; value: string }[];
 const SOURCES: Choices = [
   { label: "yourWallpapers", value: "library" },
-  { label: "sourceImage", value: "image" },
   { label: "sourceFile", value: "file" },
 ];
 const MODES: Choices = [
@@ -43,9 +43,20 @@ const ROTATE_FROM: Choices = [
 ];
 const URL_PATTERN = /^https?:\/\/[^\s/@]+(\/\S*|\?\S*)?$/i;
 
+/**
+ * 고급 묶음을 직접 여닫은 것. 그 전에는 테마 파일을 쓸 때만 열려 있다.
+ * 색이 바뀌면 Paseo가 이 화면을 새로 만들므로 화면 밖에 둔다.
+ */
+let lastOpened: boolean | null = null;
+
 export function AppearanceSettings({ theme }: PluginSurfaceProps) {
   const { t, options } = useMessages();
   const settings = useAppearance(theme);
+  const [opened, setOpened] = useState(lastOpened);
+  const open = (next: boolean) => {
+    lastOpened = next;
+    setOpened(next);
+  };
 
   if (settings.status === "loading") {
     return <Text style={{ color: theme.colors.foregroundMuted }}>{t("loading")}</Text>;
@@ -64,7 +75,8 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
   }
   const { values, save, slider, error } = settings;
   const rotating = values.source === "library" && values.rotateMinutes !== null;
-  const usesPath = values.source === "image" || values.source === "file";
+  const fromFile = values.source === "file";
+  const advanced = opened ?? fromFile;
 
   return (
     <>
@@ -73,10 +85,11 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
         selected={settings.wallpaperId}
         onSelect={settings.pickWallpaper}
         randomFrom={values.randomUrl}
+        error={fromFile ? null : error}
       >
         <SettingsSelect
           label={t("rotate")}
-          hint={t("rotateHint")}
+          hint={fromFile ? t("rotateHint") : undefined}
           value={rotating ? String(values.rotateMinutes) : "off"}
           options={options(INTERVALS)}
           onValueChange={(value) =>
@@ -100,17 +113,8 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
             onValueChange={(from) => save({ rotateFrom: from as Values["rotateFrom"] })}
           />
         ) : null}
-        <TextSetting
-          theme={theme}
-          label={t("randomUrl")}
-          hint={t("randomUrlHint")}
-          placeholder="https://picsum.photos/2560/1440"
-          value={values.randomUrl}
-          check={(url) => (url === "" || URL_PATTERN.test(url) ? undefined : t("randomUrlBad"))}
-          onSave={(randomUrl) => save({ randomUrl })}
-        />
       </Wallpapers>
-      <SettingsSection title={t("color")}>
+      <SettingsSection title={t("colorAndBackground")}>
         <SettingsCard>
           <SettingsSelect
             label={t("brightness")}
@@ -119,27 +123,6 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
             options={options(MODES)}
             onValueChange={(mode) => save({ mode: mode as Values["mode"] })}
           />
-          <SettingsSelect
-            label={t("source")}
-            hint={t("sourceHint")}
-            error={error ?? undefined}
-            value={values.source}
-            options={options(SOURCES)}
-            onValueChange={(source) => save({ source: source as Values["source"] })}
-          />
-          {usesPath ? (
-            <TextSetting
-              theme={theme}
-              label={t("path")}
-              hint={t("pathHint")}
-              value={values.path}
-              onSave={(path) => save({ path })}
-            />
-          ) : null}
-        </SettingsCard>
-      </SettingsSection>
-      <SettingsSection title={`${t("background")} (${t("desktopAndWeb")})`}>
-        <SettingsCard>
           <SettingsSlider
             {...slider("opacity")}
             label={t("opacity")}
@@ -173,6 +156,49 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
             value={values.rail}
             onValueChange={(rail) => save({ rail })}
           />
+        </SettingsCard>
+      </SettingsSection>
+      <SettingsSection title={t("advanced")}>
+        <SettingsCard>
+          <SettingsAction
+            label={t("advancedLabel")}
+            error={fromFile && !advanced ? (error ?? undefined) : undefined}
+            actionLabel={advanced ? t("collapse") : t("expand")}
+            onPress={() => open(!advanced)}
+          />
+          {!advanced ? null : (
+            <TextSetting
+              theme={theme}
+              label={t("randomUrl")}
+              hint={t("randomUrlHint")}
+              placeholder="https://picsum.photos/2560/1440"
+              value={values.randomUrl}
+              check={(url) => (url === "" || URL_PATTERN.test(url) ? undefined : t("randomUrlBad"))}
+              onSave={(randomUrl) => save({ randomUrl })}
+            />
+          )}
+          {!advanced ? null : (
+            <SettingsSelect
+              label={t("source")}
+              hint={t("sourceHint")}
+              error={fromFile ? (error ?? undefined) : undefined}
+              value={values.source}
+              options={options(SOURCES)}
+              onValueChange={(source) => {
+                open(true);
+                save({ source: source as Values["source"] });
+              }}
+            />
+          )}
+          {advanced && fromFile ? (
+            <TextSetting
+              theme={theme}
+              label={t("path")}
+              hint={t("pathHint")}
+              value={values.path}
+              onSave={(path) => save({ path })}
+            />
+          ) : null}
         </SettingsCard>
       </SettingsSection>
     </>
