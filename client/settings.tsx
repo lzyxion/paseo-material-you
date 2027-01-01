@@ -6,6 +6,7 @@ import {
   SettingsSelect,
   SettingsSwitch,
 } from "@getpaseo/plugin/client/ui";
+import { useLayoutEffect } from "react";
 import { Text } from "react-native";
 import { useAppearance, type Values } from "./appearance";
 import { ChoiceSetting } from "./choice-setting";
@@ -14,6 +15,7 @@ import { type Label, useMessages } from "./messages";
 import { SettingsSlider } from "./slider";
 import { TextSetting } from "./text-setting";
 import { Wallpapers } from "./wallpapers";
+import { keepPageScroll } from "./web";
 
 type Choices = { label: Label; value: string }[];
 const SOURCES: Choices = [
@@ -48,6 +50,8 @@ const URL_PATTERN = /^https?:\/\/[^\s/@]+(\/\S*|\?\S*)?$/i;
 export function AppearanceSettings({ theme }: PluginSurfaceProps) {
   const { t, options } = useMessages();
   const settings = useAppearance(theme);
+  const ready = settings.status === "ready";
+  useLayoutEffect(() => (ready ? keepPageScroll() : undefined), [ready]);
 
   if (settings.status === "loading") {
     return <Text style={{ color: theme.colors.foregroundMuted }}>{t("loading")}</Text>;

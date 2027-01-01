@@ -1,10 +1,13 @@
 import { failure } from "../shared/errors";
 import {
   Blend,
+  DynamicScheme,
   Hct,
   QuantizerCelebi,
   SchemeTonalSpot,
   Score,
+  TonalPalette,
+  Variant,
   argbFromHex,
   argbFromRgb,
   hexFromArgb,
@@ -57,9 +60,35 @@ export function sourceFromHex(hex: string): number {
   return argbFromHex(hex);
 }
 
+/** `SchemeTonalSpot`이 쓰는 강조색의 선명함 */
+const SPOT_CHROMA = 36;
+
+/**
+ * `SchemeTonalSpot`은 색조만 따르고 선명함은 늘 같다. 사진에서 뽑은 색에는 그대로 쓰고,
+ * 사용자가 직접 고른 색(`vivid`)에는 그 선명함만큼 모든 색을 짙거나 옅게 한다.
+ */
+function schemeOf(source: number, isDark: boolean, vivid: boolean): DynamicScheme {
+  const color = Hct.fromInt(source);
+  if (!vivid) return new SchemeTonalSpot(color, isDark, 0);
+  const scale = color.chroma / SPOT_CHROMA;
+  const palette = (chroma: number, most = Number.POSITIVE_INFINITY) =>
+    TonalPalette.fromHueAndChroma(color.hue, chroma * Math.min(scale, most));
+  return new DynamicScheme({
+    sourceColorHct: color,
+    variant: Variant.TONAL_SPOT,
+    contrastLevel: 0,
+    isDark,
+    primaryPalette: palette(SPOT_CHROMA),
+    secondaryPalette: palette(16, 2),
+    // 바탕은 너무 물들면 글자를 오래 읽기 어렵다.
+    neutralPalette: palette(6, 1.5),
+    neutralVariantPalette: palette(8, 1.5),
+  });
+}
+
 /** 원본 색 하나를 Material 3 역할 색으로 펼쳐 Paseo의 14칸에 맞춘다. */
-export function colorsFromSource(source: number, dark: boolean): Colors {
-  const s = new SchemeTonalSpot(Hct.fromInt(source), dark, 0);
+export function colorsFromSource(source: number, dark: boolean, vivid = false): Colors {
+  const s = schemeOf(source, dark, vivid);
   return {
     background: hexFromArgb(s.surface),
     foreground: hexFromArgb(s.onSurface),
@@ -83,8 +112,8 @@ export function colorsFromSource(source: number, dark: boolean): Colors {
 const STATUS = { success: 0xff2e9e5b, warning: 0xffd98a1f, merged: 0xff8b5cf6 };
 
 /** 테마 파일이 색을 직접 정했으면 `colors`가 계산값과 다르므로, 강조색 위의 글자색은 `colors`를 보고 고른다. */
-export function rolesFromSource(source: number, dark: boolean, colors: Colors): Roles {
-  const s = new SchemeTonalSpot(Hct.fromInt(source), dark, 0);
+export function rolesFromSource(source: number, dark: boolean, colors: Colors, vivid = false): Roles {
+  const s = schemeOf(source, dark, vivid);
   const accent = Hct.fromInt(argbFromHex(colors.accent));
   const status = (color: number) => {
     const { hue, chroma } = Hct.fromInt(Blend.harmonize(color, source));

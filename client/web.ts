@@ -136,6 +136,49 @@ async function readPicked(file: PickedFile): Promise<Uint8Array> {
   return new Uint8Array(await blob.arrayBuffer());
 }
 
+interface Page {
+  scrollTop: number;
+  readonly offsetWidth: number;
+  addEventListener(type: "scroll", listener: () => void): void;
+  removeEventListener(type: "scroll", listener: () => void): void;
+}
+interface PageGlobals {
+  document: { querySelectorAll(selector: string): ArrayLike<Page> };
+  requestAnimationFrame(callback: () => void): number;
+}
+/** 화면이 새로 만들어진 것으로 보는 시간. 이보다 오래 떠나 있었으면 처음부터 보인다. */
+const REMOUNT_MS = 1500;
+const RESTORE_MS = 500;
+let lastScroll = { top: 0, left: 0 };
+
+/** 색이 바뀌면 Paseo가 플러그인 설정을 새로 만들어 맨 위로 돌아간다. 보던 자리를 기억했다가 되돌린다. */
+export function keepPageScroll(): () => void {
+  if (!web) return () => {};
+  const { document, requestAnimationFrame } = globalThis as unknown as PageGlobals;
+  const page = Array.from(document.querySelectorAll('[data-testid="plugin-page"]')).reverse().find((node) => node.offsetWidth > 0);
+  if (!page) return () => {};
+  let top = page.scrollTop;
+  let goal = Date.now() - lastScroll.left < REMOUNT_MS ? lastScroll.top : 0;
+  const until = Date.now() + RESTORE_MS;
+  // 미리보기 그림이 늦게 들어오면 아직 끝까지 내려가지 않으므로 잠시 되풀이한다.
+  const restore = () => {
+    if (goal === 0) return;
+    page.scrollTop = goal;
+    if (page.scrollTop < goal - 1 && Date.now() < until) requestAnimationFrame(restore);
+    else goal = 0;
+  };
+  const onScroll = () => {
+    top = page.scrollTop;
+  };
+  page.addEventListener("scroll", onScroll);
+  restore();
+  return () => {
+    page.removeEventListener("scroll", onScroll);
+    lastScroll = { top: goal || top, left: Date.now() };
+    goal = 0;
+  };
+}
+
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 export function systemPrefersDark(): boolean {

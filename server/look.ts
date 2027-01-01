@@ -49,8 +49,8 @@ export async function buildLook(
   else if (image) source = sourceFromImage(image);
   else throw failure("noColorSource");
 
-  const light = colorsFromSource(source, false);
-  const dark = colorsFromSource(source, true);
+  const light = colorsFromSource(source, false, picked !== null);
+  const dark = colorsFromSource(source, true, picked !== null);
   if (theme) {
     const themeIsDark = theme.bg ? isDark(theme.bg) : theme.mode === "dark";
     applyOverrides(themeIsDark ? dark : light, theme);
@@ -63,8 +63,8 @@ export async function buildLook(
       light,
       dark,
       roles: {
-        light: rolesFromSource(source, false, light),
-        dark: rolesFromSource(source, true, dark),
+        light: rolesFromSource(source, false, light, picked !== null),
+        dark: rolesFromSource(source, true, dark, picked !== null),
       },
       wallpaper: image ? image.id : null,
       libraryId: prefs.source === "library" && !unset ? prefs.libraryId : null,
