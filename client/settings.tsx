@@ -9,6 +9,7 @@ import {
 import { useState } from "react";
 import { Text } from "react-native";
 import { useAppearance, type Values } from "./appearance";
+import { ChoiceSetting } from "./choice-setting";
 import { type Label, useMessages } from "./messages";
 import { SettingsSlider } from "./slider";
 import { TextSetting } from "./text-setting";
@@ -101,7 +102,9 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
           }
         />
         {rotating ? (
-          <SettingsSelect
+          <ChoiceSetting
+            theme={theme}
+            selected={settings.selected}
             label={t("rotateFrom")}
             hint={
               values.rotateFrom === "random"
@@ -110,18 +113,20 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
             }
             value={values.rotateFrom}
             options={options(ROTATE_FROM)}
-            onValueChange={(from) => save({ rotateFrom: from as Values["rotateFrom"] })}
+            onChange={(from) => save({ rotateFrom: from as Values["rotateFrom"] })}
           />
         ) : null}
       </Wallpapers>
       <SettingsSection title={t("colorAndBackground")}>
         <SettingsCard>
-          <SettingsSelect
+          <ChoiceSetting
+            theme={theme}
+            selected={settings.selected}
             label={t("brightness")}
             hint={t("brightnessHint")}
             value={values.mode}
             options={options(MODES)}
-            onValueChange={(mode) => save({ mode: mode as Values["mode"] })}
+            onChange={(mode) => save({ mode: mode as Values["mode"] })}
           />
           <SettingsSlider
             {...slider("opacity")}
@@ -143,12 +148,14 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
             value={values.tiles}
             onValueChange={(tiles) => save({ tiles })}
           />
-          <SettingsSelect
+          <ChoiceSetting
+            theme={theme}
+            selected={settings.selected}
             label={t("sidebar")}
             hint={t("sidebarHint")}
             value={values.sidebar}
             options={options(SIDEBARS)}
-            onValueChange={(sidebar) => save({ sidebar: sidebar as Values["sidebar"] })}
+            onChange={(sidebar) => save({ sidebar: sidebar as Values["sidebar"] })}
           />
           <SettingsSwitch
             label={t("rail")}
@@ -178,13 +185,15 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
             />
           )}
           {!advanced ? null : (
-            <SettingsSelect
+            <ChoiceSetting
+              theme={theme}
+              selected={settings.selected}
               label={t("source")}
               hint={t("sourceHint")}
               error={fromFile ? (error ?? undefined) : undefined}
               value={values.source}
               options={options(SOURCES)}
-              onValueChange={(source) => {
+              onChange={(source) => {
                 open(true);
                 save({ source: source as Values["source"] });
               }}

@@ -18,6 +18,7 @@ export const ERRORS = {
   noUsableImage: "None of the URLs in the response returned a JPEG or PNG image",
   downloadFormat: "Only JPEG and PNG images can be downloaded",
   badResponse: "The response is neither an image nor JSON",
+  notToml: "The theme file is not valid TOML",
   fileTooLarge: "The file is too large",
   downloadFailed: "Could not download the image",
   cannotOpen: "This image cannot be opened",

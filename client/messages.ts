@@ -184,6 +184,7 @@ const ko: Record<Key, string> = {
   noUsableImage: "응답에 적힌 주소에서 JPEG나 PNG를 받지 못했습니다",
   downloadFormat: "JPEG와 PNG만 받을 수 있습니다",
   badResponse: "이미지도 JSON도 아닌 응답입니다",
+  notToml: "테마 파일을 읽을 수 없습니다. TOML 형식인지 확인해 주세요",
   fileTooLarge: "파일이 너무 큽니다",
   downloadFailed: "이미지를 받지 못했습니다",
   cannotOpen: "열 수 없는 이미지입니다",

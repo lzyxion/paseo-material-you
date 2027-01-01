@@ -1,5 +1,6 @@
 import path from "node:path";
-import { parse } from "smol-toml";
+import { failure } from "../shared/errors";
+import { parse, TomlError } from "smol-toml";
 
 export interface ThemeFile {
   mode: "light" | "dark" | "system";
@@ -26,9 +27,18 @@ const number = (value: unknown, min: number, max: number) =>
     ? Math.min(max, Math.max(min, value))
     : undefined;
 
+/** 해석기의 오류에는 파일의 내용이 섞여 있다. 그림 파일을 적으면 깨진 글자가 나오므로 줄 번호만 알린다. */
+function read(text: string) {
+  try {
+    return parse(text);
+  } catch (error) {
+    throw failure("notToml", error instanceof TomlError ? `${error.line}:${error.column}` : "");
+  }
+}
+
 /** 형식은 README의 "테마 파일" 절을 따른다. 모르는 값은 버린다. */
 export function parseThemeFile(text: string, file: string): ThemeFile {
-  const root = table(parse(text));
+  const root = table(read(text));
   const app = table(root.app);
   const wallpaper = table(root.wallpaper);
   const dynamic = table(table(root.terminal).dynamic);
