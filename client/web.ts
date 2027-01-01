@@ -294,21 +294,11 @@ function css(look: Look, roles: Roles, url: string | null): string {
     // 사진이 없으면 칸 사이로 사이드바와 같은 바탕이 보여야 칸이 떠 보인다.
     rules.push(`${canvas}, ${canvas} :has([data-testid="split-group-child"]) { background-color: ${sidebarFace} !important; }`);
   }
-  // 경계를 끌 때의 표시. 끝에서 끝까지 이어진 선은 제목 줄과 둥근 모서리를 가로지르므로 가운데의 짧은 손잡이로 바꾼다.
-  const split = `${shell} [data-testid="workspace-split-resize-handle"]`;
-  const grip = '[data-testid="workspace-split-resize-handle-highlight"]';
-  // 타일이면 경계 자리를 1px 당겨 두었으므로 틈의 가운데가 1px 뒤에 있다.
-  const middle = look.tiles ? 1 : 2;
+  // 경계를 끌 때 Paseo가 긋는 선은 제목 줄과 둥근 모서리를 가로지른다. 커서와 움직이는 칸으로 충분하므로 지운다.
   rules.push(
-    ...["left-sidebar", "workspace-explorer-sidebar"].map(
-      (name) => `${shell} [data-testid="${name}-resize-handle-highlight"] { top: calc(50% - 24px); bottom: auto; width: 4px; height: 48px; border-radius: 2px; }`,
+    ...["left-sidebar", "workspace-explorer-sidebar", "workspace-split"].map(
+      (name) => `${shell} [data-testid="${name}-resize-handle-highlight"] { visibility: hidden; }`,
     ),
-    // 칸 사이에는 사진이 비치므로 손잡이를 불투명하게 칠하고 둘레에 판을 깐다.
-    `${split} ${grip} { inset: auto; border-radius: 2px; transition: opacity 120ms ease-out;
-      background-color: color-mix(in srgb, var(--colors-foreground) 45%, var(--colors-surface-sidebar)) !important; box-shadow: 0 0 0 2px ${sidebarFace}; }`,
-    `${split} > [aria-orientation="vertical"] > ${grip} { left: calc(50% - ${middle}px); top: calc(50% - 24px); width: 4px; height: 48px; }`,
-    `${split} > [aria-orientation="horizontal"] > ${grip} { top: calc(50% - ${middle}px); left: calc(50% - 24px); width: 48px; height: 4px; }`,
-    `${split} > :is(:hover, :active) > ${grip} { opacity: 1 !important; }`,
   );
   if (look.tiles) {
     rules.push(
