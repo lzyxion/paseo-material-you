@@ -1,9 +1,10 @@
 import type { PluginScreenProps, PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, SettingsAction, SettingsCard, SidebarRow } from "@getpaseo/plugin/client/ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useAppearance, type Values } from "./appearance";
 import { type Label, useMessages } from "./messages";
+import { keepNavigation } from "./modal-archived";
 import { SettingsSlider } from "./slider";
 import { useWallpapers, WallpaperGrid } from "./wallpapers";
 import { canPickImages } from "./web";
@@ -19,7 +20,11 @@ const MODES: { label: Label; icon: string; value: Values["mode"] }[] = [
 ];
 const SWATCHES = ["accent", "sidebarSelected", "control", "mutedForeground"] as const;
 
-export function StudioItem({ currentScreen, openScreen }: PluginSidebarItemProps) {
+export function StudioItem({ currentScreen, openScreen, navigation }: PluginSidebarItemProps) {
+  useEffect(() => {
+    keepNavigation(navigation?.openWorkspace);
+    return () => keepNavigation(undefined);
+  }, [navigation]);
   return (
     <SidebarRow
       icon="Palette"

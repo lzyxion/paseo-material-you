@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { ENTER, LEVEL3, SCRIM, SHAPE } from "./material-css";
+import { ARCHIVED, ARCHIVED_BASE, archivedCss, createModalArchived } from "./modal-archived";
 import { BEHIND_PAGE, createModalPages, OPENED, PAGE, PAST, pagesBaseCss, pagesCss, ROOMY } from "./modal-pages";
 import { BASE, createModalSurfaces, STACKED, SURFACE } from "./modal-surfaces";
 import { BACKDROP, createModalWindows, WINDOW, windowsCss } from "./modal-windows";
@@ -81,7 +82,7 @@ const BEHINDS = [
   ...[SETTINGS, SURFACE].map((screen) => `${PRIOR}:not(:has(${SETTINGS}))${screen === SURFACE ? `:not(:has(${SURFACE}))` : ""}:has(+ ${SHOWN} ${screen})`),
   `[${BEHIND_PAGE}]`, `[${BACKDROP}]`, `[${BASE}]`,
 ];
-const BEHIND = `${SHELL} :is(${BEHINDS.join(", ")})`;
+const BEHIND = `${SHELL} :is(${BEHINDS.join(", ")}, [${ARCHIVED_BASE}])`;
 const MODALS = [`${HIDDEN} + ${SHOWN}:has(${SETTINGS}, ${SURFACE})`, `[${PAGE}]`, `[${WINDOW}]`, `[${STACKED}]`];
 const MODAL = `${SHELL} :is(${MODALS.join(", ")})`;
 /**
@@ -118,16 +119,20 @@ export function modalCss(on: string): string {
   // `:has` 안에는 `:has`를 쓸 수 없어 설정 메뉴까지 바로 내려간다. 조건을 하나로 묶어야 창 안에서
   // 옮겨 다니는 동안 표시가 그대로여서, 뒤의 화면을 다시 계산하지 않는다.
   const settings = `${on}:has(${SHELL} ${HIDDEN} + ${SHOWN} ${SETTINGS}, [${BEHIND_PAGE}])`;
-  const open = `${on}:has(${SHELL} ${HIDDEN} + ${SHOWN} ${SETTINGS}, ${SHELL} ${HIDDEN} + ${SHOWN} ${SURFACE}, [${BEHIND_PAGE}], [${BACKDROP}])`;
+  const open = `${on}:has(${SHELL} ${HIDDEN} + ${SHOWN} ${SETTINGS}, ${SHELL} ${HIDDEN} + ${SHOWN} ${SURFACE}, [${BEHIND_PAGE}], [${BACKDROP}], [${ARCHIVED}])`;
   const surface = `${on} ${SHELL} ${HIDDEN} + ${SHOWN} :has(> ${SURFACE})`;
   const opening = `${on}:not([${OPENED}])`;
-  const rules = [
-    `${each(on, BEHINDS)} { display: flex !important; }`,
-    `${open} ${SHELL} [${LIVE}] { display: flex !important; }`,
+  // 창의 크기와 상관없이 쓰는 규칙
+  const always = [
+    archivedCss(on),
     // Paseo는 숨은 화면의 글 입력 부분을 비운다. 그 자리에 높이와 글을 채워 입력창이 줄어들지 않게 한다.
     `${open} ${COMPOSER}:is([${DRAFT}], [${HINT}]) div[style*="flex-direction: column"]:empty { height: var(--my-live-editor); overflow: hidden; font: 14px/19.6px var(--fontFamily-ui); white-space: pre-wrap; }`,
     `${open} ${COMPOSER}[${DRAFT}] div[style*="flex-direction: column"]:empty::before { content: var(--my-live-text); color: var(--colors-foreground); }`,
     `${open} ${COMPOSER}[${HINT}] div[style*="flex-direction: column"]:empty::before { content: var(--my-live-text); color: var(--colors-foreground-extra-muted); }`,
+  ];
+  const rules = [
+    `${each(on, BEHINDS)} { display: flex !important; }`,
+    `${open} ${SHELL} [${LIVE}] { display: flex !important; }`,
     // 사이드바는 숨으면서 크기도 잃는다. 원래 폭을 지켜야 뒤의 터미널이 다시 맞춰지지 않는다.
     `${settings} ${SLOT}[${LIVE}], ${settings} ${SLOT} [${LIVE}] { flex: none !important; width: var(--my-live-width) !important; height: 100% !important; }`,
     `${each(on, BEHINDS, "::after")} { content: ""; position: fixed; inset: 0; z-index: 5; background: ${SCRIM}; }`,
@@ -157,21 +162,25 @@ export function modalCss(on: string): string {
   return `${pagesBaseCss}
     @property --my-live-width { syntax: "<length>"; inherits: false; initial-value: 0px; }
     @keyframes material-you-modal { from { opacity: 0; transform: translateY(24px) scale(0.96); } }
+    ${always.join("\n")}
     @media ${ROOMY} { ${rules.join("\n")} }`;
 }
 
 export interface SettingsModal {
   update(enabled: boolean): void;
+  /** 화면 구조가 바뀐 직후, 그려지기 전에 부른다. */
+  check(): void;
   dispose(): void;
 }
 
 /** `version`은 화면 구조가 바뀔 때마다 커지는 수다(`marks.ts`). */
 export function createSettingsModal(version: () => number): SettingsModal {
-  if (!web) return { update() {}, dispose() {} };
+  if (!web) return { update() {}, check() {}, dispose() {} };
   const { document } = web;
   const pages = createModalPages();
   const windows = createModalWindows();
   const surfaces = createModalSurfaces();
+  const archived = createModalArchived();
   const vars = createVars("data-my-live-vars");
   let enabled = false;
 
@@ -180,7 +189,7 @@ export function createSettingsModal(version: () => number): SettingsModal {
    * 누르기 직전처럼 화면이 멈춰 있는 때(`settled`)에만 표시를 거둔다.
    */
   const remember = (settled: boolean) => {
-    if (!enabled || document.querySelector(`${SHELL} ${SHOWN} :is(${SETTINGS}, ${SURFACE}), [${BEHIND_PAGE}], [${BACKDROP}]`)) return;
+    if (!enabled || document.querySelector(`${SHELL} ${SHOWN} :is(${SETTINGS}, ${SURFACE}), [${BEHIND_PAGE}], [${BACKDROP}], [${ARCHIVED}]`)) return;
     // 재고 쓰기를 번갈아 하면 그때마다 배치를 다시 계산하므로 먼저 모두 잰다.
     const parts = partsOf(document).map((part) => ({ part, width: part.offsetWidth }));
     if (!parts.some(({ width }) => width > 0)) return;
@@ -205,7 +214,7 @@ export function createSettingsModal(version: () => number): SettingsModal {
   /** 뒤에 비치는 터미널이 초점을 쥐고 있으면 설정에서 친 글자가 그리로 들어간다. */
   const release = () => {
     // 설정이 화면에 없으면 뒤로 물러난 화면도 없다.
-    if (!document.querySelector(`${SETTINGS}, ${SURFACE}, [${BEHIND_PAGE}], [${BACKDROP}]`)) return;
+    if (!document.querySelector(`${SETTINGS}, ${SURFACE}, [${BEHIND_PAGE}], [${BACKDROP}], [${ARCHIVED}]`)) return;
     const behind = enabled ? document.querySelector(BEHIND) : null;
     if (behind?.contains(document.activeElement)) document.activeElement?.blur();
   };
@@ -261,7 +270,7 @@ export function createSettingsModal(version: () => number): SettingsModal {
 
   const settingsShown = () => document.querySelector(`${SHELL} ${HIDDEN} + ${SHOWN} ${SETTINGS}`) !== null;
   const closeWindow = () => {
-    if (settingsShown() || !surfaces.close()) document.querySelector(`${MODAL} :is(${CLOSE})`)?.click();
+    if (settingsShown() || (!archived.close() && !surfaces.close())) document.querySelector(`${MODAL} :is(${CLOSE})`)?.click();
   };
 
   const onClick = (event: ModalEvent) => {
@@ -270,6 +279,7 @@ export function createSettingsModal(version: () => number): SettingsModal {
     if (!enabled) return;
     const behind = document.querySelector(BEHIND);
     windows.press(event.target as never);
+    archived.press(event.target as never);
     if (pages.press(event.target as never, (document.querySelector(SETTINGS) ? behind : null) as never)) {
       event.preventDefault();
       event.stopPropagation();
@@ -282,10 +292,11 @@ export function createSettingsModal(version: () => number): SettingsModal {
   const onKey = (event: ModalEvent) => {
     if (enabled && event.key === "Escape" && !document.querySelector(OVERLAY)) {
       // 설정은 Paseo가 스스로 닫는다. 여기서도 닫으면 뒤로 두 번 간다.
-      if (!pages.close() && !windows.close() && !settingsShown() && document.querySelector(`${MODAL} ${SURFACE}`)) closeWindow();
+      if (!pages.close() && !windows.close() && !settingsShown() && document.querySelector(`${MODAL} ${SURFACE}, [${ARCHIVED}]`)) closeWindow();
     }
     // 글자를 칠 때마다 입력창을 다시 재고 계산하지 않는다. 설정은 글자 하나로는 열리지 않는다.
     if (!typing(event)) {
+      if (enabled) archived.press(event.target as never);
       remember(true);
       watchFreezes();
       setTimeout(release, 50);
@@ -301,16 +312,21 @@ export function createSettingsModal(version: () => number): SettingsModal {
     }
   };
   return {
+    check() {
+      if (enabled) archived.check();
+    },
     update(next) {
       enabled = next;
       if (enabled) {
         pages.check();
         windows.check();
         surfaces.check();
+        archived.check();
       } else {
         pages.dispose();
         windows.dispose();
         surfaces.dispose();
+        archived.dispose();
       }
       remember(false);
       release();
@@ -320,6 +336,7 @@ export function createSettingsModal(version: () => number): SettingsModal {
       pages.dispose();
       windows.dispose();
       surfaces.dispose();
+      archived.dispose();
       stopWatching();
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("keydown", onKey, true);

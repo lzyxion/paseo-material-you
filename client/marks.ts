@@ -39,7 +39,7 @@ const ANSWER = '[data-testid="assistant-message"]';
  */
 const GHOSTS = "[data-my-chat-ghost], [data-my-side-ghost], [data-my-explorer-ghost], [data-my-ghost], [data-my-band]";
 /** `:has()` 안에 쓰인 속성. 숨은 화면은 `aria-hidden`과 `style`이 함께 바뀌므로 앞의 것만 본다. */
-const ATTRIBUTES = ["data-testid", "aria-hidden", "aria-selected", "data-my-behind", "data-my-backdrop"];
+const ATTRIBUTES = ["data-testid", "aria-hidden", "aria-selected", "data-my-behind", "data-my-backdrop", "data-my-archived"];
 
 /**
  * 글 편집기의 안쪽. 편집기는 여기에 속성만 달려도 내용을 다시 그린다. 그러면 표시를 또 달게 되어,

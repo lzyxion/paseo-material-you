@@ -233,6 +233,7 @@ export function createBackdrop(): Backdrop {
   const marks = createMarks(() => {
     markUsageLimits();
     rail.mark();
+    modal.check();
   });
   const revealer = createRevealer();
   const motion = createMotion(RAIL_ATTRIBUTE);
@@ -420,7 +421,7 @@ function css(look: Look, roles: Roles, url: string | null): string {
     const titledPane = `${pane}:has(${title})`;
     // 플러그인 화면과 예약처럼 작업 영역을 통째로 쓰는 화면. 설정은 따로 꾸민다.
     const settings = '[data-testid="settings-detail-pane"]';
-    const page = `${shell} :has(> ${title} + div):not([data-testid="workspace-shell"] *, ${settings}, ${settings} *, [data-my-page], [data-my-page] *, [data-my-window] *)`;
+    const page = `${shell} :has(> ${title} + div):not([data-testid="workspace-shell"] *, ${settings}, ${settings} *, [data-my-page], [data-my-page] *, [data-my-window] *, [data-my-archived] *)`;
     return [
       `${sidebar} { clip-path: none; }`,
       `${canvas} { isolation: isolate; clip-path: inset(0 0 0 -1px); padding: ${edge}px; }`,
