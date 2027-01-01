@@ -42,7 +42,8 @@ export async function buildLook(
   }
 
   const image = imagePath ? await readImage(imagePath) : null;
-  const seed = unset ? DEFAULT_SEED : (theme?.source ?? (image ? undefined : theme?.accent));
+  const picked = prefs.source === "library" && prefs.pickColor ? prefs.color : null;
+  const seed = picked ?? (unset ? DEFAULT_SEED : (theme?.source ?? (image ? undefined : theme?.accent)));
   let source: number;
   if (seed) source = sourceFromHex(seed);
   else if (image) source = sourceFromImage(image);

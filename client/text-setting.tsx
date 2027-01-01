@@ -13,13 +13,15 @@ interface Props {
   hint: string;
   placeholder?: string;
   value: string;
+  /** 저장하기 전에 글을 다듬는다. */
+  format?(text: string): string;
   /** 저장할 수 없는 글이면 그 까닭 */
   check?(text: string): string | undefined;
   onSave(text: string): void;
 }
 
 /** 글 입력 설정. Enter를 누르거나 칸을 벗어나면 저장한다. `SettingsInput`은 칸을 벗어난 때를 알려 주지 않는다. */
-export function TextSetting({ theme: { colors, fontSize }, label, hint, placeholder, value, check, onSave }: Props) {
+export function TextSetting({ theme: { colors, fontSize }, label, hint, placeholder, value, format, check, onSave }: Props) {
   const { t } = useMessages();
   const [draft, setDraft] = useState<string | null>(null);
   const [problem, setProblem] = useState<string>();
@@ -36,7 +38,8 @@ export function TextSetting({ theme: { colors, fontSize }, label, hint, placehol
   // Enter를 눌러도 칸을 벗어나므로 여기 한 곳에서만 저장한다.
   const onBlur = () => {
     if (draft === null) return;
-    const next = draft.trim();
+    const text = draft.trim();
+    const next = format ? format(text) : text;
     const wrong = check?.(next);
     setProblem(wrong);
     if (wrong) return;

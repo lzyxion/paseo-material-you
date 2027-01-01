@@ -1,6 +1,9 @@
 import { defineRpc, defineSettings, defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
 
+/** 색 하나를 적는 형식 */
+export const HEX = /^#[0-9A-F]{6}$/;
+
 export const preferences = defineSettings({
   id: "appearance",
   scope: "host",
@@ -10,6 +13,9 @@ export const preferences = defineSettings({
     // 예전 버전이 저장한, 지금은 없는 값(windows, image)도 library로 읽는다.
     source: z.enum(["library", "file"]).catch("library"),
     path: z.string().default(""),
+    /** source가 library일 때, 월페이퍼에서 뽑지 않고 `color`로 테마를 만든다. 배경 사진은 그대로다 */
+    pickColor: z.boolean().default(false),
+    color: z.string().regex(HEX).catch("#6750A4"),
     /** source가 library일 때 쓰는 월페이퍼의 식별자 */
     libraryId: z.string().default(""),
     /** 월페이퍼를 직접 고른 시각(ms). 같은 것을 다시 골라도 새 선택으로 알아본다 */
