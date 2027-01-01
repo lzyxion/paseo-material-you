@@ -31,7 +31,7 @@ interface El extends ChatEl<El> {
   parentElement: El | null;
   children: ArrayLike<El>;
   matches(selector: string): boolean;
-  style: { cssText: string };
+  style: { cssText: string; transform: string };
   scrollTop: number;
   scrollHeight: number;
   getAttribute(name: string): string | null;
@@ -100,6 +100,10 @@ interface Pane extends Placed {
   /** 대화의 입력창. 폭이 달라지면 왼쪽 여백도 달라진 것이다. */
   chat: El | null;
   outline: boolean;
+  /** 턴 목록의 세로 가운데. 눈금이 가운데에 모여 있다. */
+  rail: number | null;
+  /** 대화가 보이는 상자의 위쪽 끝 */
+  view: number | null;
   /** 제목과 탭 줄을 뺀 안쪽(대화, 터미널)의 자리 */
   body: Rect | null;
 }
@@ -162,6 +166,13 @@ const COMPOSER = '[data-testid="message-input-root"]';
 const SCROLLBAR = '[data-testid="workspace-overlay-scrollbar"]';
 /** 대화 왼쪽의 턴 목록. 칸이 좁으면 Paseo가 없애고 대화의 여백도 줄인다. */
 const OUTLINE = '[data-testid="chat-outline-rail"]';
+/** 스크롤바에서 눈에 보이는 막대. Paseo가 자리를 인라인 `translateY`로 적는다. */
+const GRAB = '[data-testid="workspace-overlay-scrollbar-grab"]';
+/** 줄이 다시 나뉘는 동안 Paseo가 막대의 자리를 여러 번 고쳐 적는다. 그것이 끝나기를 기다리는 시간 */
+const GRAB_WAIT_MS = 80;
+/** 대화의 높이와 스크롤 자리가 이 간격으로 두 번 같으면 다 정해진 것으로 본다. */
+const GRAB_CHECK_MS = 50;
+const GRAB_MS = 160;
 const EDGES = `${SCROLLBAR}, ${OUTLINE}`;
 const CHAT_SCROLL = '[data-testid="agent-chat-scroll"]';
 const TABS_ROW = '[data-testid="workspace-tabs-row"]';
@@ -263,6 +274,15 @@ const same = (a: Rect, b: Rect) =>
 const live = (el: El, selector: string) =>
   Array.from(el.querySelectorAll(selector)).filter((node) => !node.closest(`[${CHAT_GHOST}]`));
 
+const middle = (el: El | undefined) => {
+  const at = place(el)?.rect;
+  return at ? at.y + at.h / 2 : null;
+};
+const grabShift = (grab: El) => Number.parseFloat(/translateY\(([-\d.]+)px/.exec(grab.style.transform)?.[1] ?? "0");
+/** 움직임을 뺀, 막대의 화면 자리 */
+const grabTop = (grab: El) => layout(grab).y + grabShift(grab);
+const grabOf = (el: El) => live(el, GRAB).find((node) => node.offsetHeight > 0);
+
 function withoutHeader({ el, rect }: Placed): Pane {
   const children = Array.from(el.children);
   const index = children.findIndex(
@@ -271,7 +291,9 @@ function withoutHeader({ el, rect }: Placed): Pane {
   const top = index < 0 ? 0 : (children[index + 1]?.offsetTop ?? 0);
   const chat = place(el.querySelector(COMPOSER));
   const body = place(children[children.length - 1])?.rect ?? null;
-  return { el, top, body, chat: chat && chat.el, outline: live(el, OUTLINE).length > 0, inset: chat && chat.rect.x - rect.x, gap: chat ? rect.x + rect.w - chat.rect.x - chat.rect.w : 0, rect: { ...rect, y: rect.y + top, h: rect.h - top } };
+  const outline = live(el, OUTLINE);
+  const view = chat && (place(live(el, CHAT_SCROLL).find((node) => node.offsetHeight > 0))?.rect.y ?? null);
+  return { el, top, body, chat: chat && chat.el, outline: outline.length > 0, rail: middle(outline[0]), view, inset: chat && chat.rect.x - rect.x, gap: chat ? rect.x + rect.w - chat.rect.x - chat.rect.w : 0, rect: { ...rect, y: rect.y + top, h: rect.h - top } };
 }
 
 export interface MotionEngine {
@@ -305,11 +327,16 @@ export function createMotion(railAttribute: string): MotionEngine {
   /** 탐색기 탭의 폭. 닫히면 Paseo가 폭 0에 맞춰 다시 정하므로, 닫는 단추나 단축키를 누를 때 적어 둔다. */
   let tabWidths: number[] = [];
   /** 누르던 때의 대화 스크롤 자리. 폭이 바뀌면 브라우저가 바로 고쳐 놓아 옛 자리를 알 수 없다. */
-  let pressed: { at: number; tops: Map<El, number> } | null = null;
+  let pressed: { at: number; tops: Map<El, number>; grabs: Map<El, number> } | null = null;
   const onPress = ({ key, ctrlKey, metaKey, altKey }: Input) => {
     if (!last || (key && !ctrlKey && !metaKey && !altKey && key !== "Enter" && key !== " ")) return;
     const chats = [...last.panes.values()].flatMap(({ el, chat }) => (chat ? live(el, CHAT_SCROLL) : []));
-    pressed = { at: Date.now(), tops: new Map(chats.map((el) => [el, el.scrollTop])) };
+    const grabs = [...last.panes.values()].flatMap(({ el }) => grabOf(el) ?? []);
+    pressed = {
+      at: Date.now(),
+      tops: new Map(chats.map((el) => [el, el.scrollTop])),
+      grabs: new Map(grabs.map((el) => [el, grabTop(el)])),
+    };
     if (!last.explorer) return;
     tabWidths = Array.from(last.explorer.el.querySelector(TABS)?.children ?? [], (tab) => tab.offsetWidth);
   };
@@ -382,8 +409,15 @@ export function createMotion(railAttribute: string): MotionEngine {
     const body = children[children.length - 1];
     // 대화는 붙들지 않는다. 입력창은 폭을 이어 가고, 글은 옛 모습에서 새 모습으로 겹쳐 넘긴다.
     const rewrap = body && pane.chat && wasInset !== null && Math.abs(to.w - was.w) >= 1 && !body.querySelector(".xterm") ? body : null;
+    // 제목이 한 줄과 두 줄 사이에서 바뀌면 그 위의 높이도 달라진다. 안쪽이 칸의 위쪽 끝을 따라가면 대화가 뚝
+    // 떨어졌다 올라오므로, 대화는 아래쪽 끝을, 나머지는 위쪽 끝을 옛 자리에서 이어지게 한다.
+    const drop =
+      !wasBody || !toBody ? null : inset === null ? wasBody.y - toBody.y : wasBody.y + wasBody.h - toBody.y - toBody.h;
+    /** 본문의 안쪽이 배치된 자리에서 세로로 벗어나 보이는 거리 */
+    const sunk = (index: number) => (drop ?? was.y - to.y) * (1 - (CURVE[index] ?? 1));
     // 칸이 늘어나 보이기 전에 재야 자리가 맞는다.
-    const ghost = rewrap && ghostOf(rewrap, was.w, delay);
+    const raised = before.view !== null && pane.view !== null ? before.view - pane.view - sunk(0) : 0;
+    const ghost = rewrap && ghostOf(rewrap, was.w, delay, raised);
     const card = rewrap && pane.chat?.children[0]?.children[0]?.children[0];
     if (card) {
       card.setAttribute(CHAT_CARD, "");
@@ -430,10 +464,6 @@ export function createMotion(railAttribute: string): MotionEngine {
     };
 
     const isTitle = (child: El) => top > 0 && child.offsetTop < top;
-    // 제목이 한 줄과 두 줄 사이에서 바뀌면 그 위의 높이도 달라진다. 안쪽이 칸의 위쪽 끝을 따라가면 대화가 뚝
-    // 떨어졌다 올라오므로, 대화는 아래쪽 끝을, 나머지는 위쪽 끝을 옛 자리에서 이어지게 한다.
-    const drop =
-      !wasBody || !toBody ? null : inset === null ? wasBody.y - toBody.y : wasBody.y + wasBody.h - toBody.y - toBody.h;
     // 좁아질 때 안쪽을 바로 새 폭으로 두면 칸이 줄어드는 동안 대화가 오른쪽 끝에서 떨어져 보인다.
     // 칸이 거의 줄어들 때까지 옛 폭으로 두고 넘치는 만큼만 가린다.
     let held = !rewrap && steady && to.w < was.w - 1 && body ? [body] : [];
@@ -489,7 +519,9 @@ export function createMotion(railAttribute: string): MotionEngine {
           inside.push(along(node, (i) => ({ translate: `${spot(i).w - w - shift(body, i)}px 0` })));
           continue;
         }
-        inside.push(along(node, (i) => ({ translate: `${-shift(body, i)}px 0` })));
+        const at = middle(node);
+        const off = at !== null && before.rail !== null ? before.rail - at - sunk(0) : 0;
+        inside.push(along(node, (i) => ({ translate: `${-shift(body, i)}px ${off * (1 - spot(i).e)}px` })));
         const leaving = known?.outline === false;
         if (faded.has(node) || (!leaving && before.outline)) continue;
         // 사본에도 들어 있으면 그쪽이 흐려진다.
@@ -536,6 +568,13 @@ export function createMotion(railAttribute: string): MotionEngine {
       }
       if (ghost) {
         inside.push(along(ghost.el, () => ({ translate: `${(drawn.inset ?? 0) - ghost.inset}px 0` })));
+        // 사본의 턴 목록은 흐려질 때까지 옛 자리에 그대로 둔다.
+        const rail = ghost.el.querySelector(OUTLINE);
+        const at = rail && middle(rail);
+        if (rail && at !== null && before.rail !== null) {
+          const off = before.rail - at;
+          inside.push(along(rail, (i) => ({ translate: `0 ${off - sunk(i)}px` })));
+        }
         for (const bubble of Array.from(ghost.el.querySelectorAll(BUBBLE))) {
           inside.push(along(bubble, (i) => ({ translate: `${column(i) - ghost.wide}px 0` })));
         }
@@ -632,6 +671,36 @@ export function createMotion(railAttribute: string): MotionEngine {
       );
     }
     arrange();
+    // 막대를 옛 자리에 붙들었다가, 대화의 높이와 스크롤 자리가 다 정해지면 거기까지 한 번에 데려간다.
+    const grab = body && grabOf(body);
+    if (grab) {
+      const chat = live(body, CHAT_SCROLL).find((node) => node.offsetHeight > 0);
+      const fresh = pressed && Date.now() - pressed.at < PRESS_MS ? pressed.grabs.get(grab) : undefined;
+      const old = (fresh ?? grabTop(grab)) - layout(grab).y;
+      let held = along(grab, (i) => ({ transform: `translateY(${old - sunk(i)}px)` }));
+      const settle = (from: number, again: number) => {
+        // Paseo가 적는 자리는 한두 프레임 늦으므로 스크롤 자리에서 바로 구한다.
+        const range = chat ? chat.scrollHeight - chat.offsetHeight : 0;
+        const room = (grab.parentElement?.offsetHeight ?? 0) - grab.offsetHeight;
+        const target = chat && range > 0 && again > 0 ? (Math.min(chat.scrollTop, range) / range) * room : grabShift(grab);
+        const prior = held;
+        held = play(grab, CURVE.map((e) => ({ transform: `translateY(${from + (target - from) * e}px)` })), { duration: GRAB_MS, fill: "both" });
+        prior.cancel();
+        held.finished.then(
+          () => (again > 0 && Math.abs(grabShift(grab) - target) >= 1 ? settle(target, again - 1) : held.cancel()),
+          () => {},
+        );
+      };
+      const wait = (was: string, tries: number) => {
+        const next = chat ? `${chat.scrollHeight} ${chat.scrollTop}` : "";
+        if (next !== was && tries > 0) {
+          timers.push(web!.setTimeout(() => wait(next, tries - 1), GRAB_CHECK_MS));
+          return;
+        }
+        settle(old - sunk(Math.round(Math.min(1, elapsed() / MOVE_MS) * STEPS)), 2);
+      };
+      timers.push(web!.setTimeout(() => wait("?", 5), GRAB_WAIT_MS + delay));
+    }
     const finish = () => {
       const left = Math.max(MOVE_MS - elapsed(), slack.at + slack.ms - Date.now());
       if (left > 1) {
@@ -666,8 +735,11 @@ export function createMotion(railAttribute: string): MotionEngine {
     });
   }
 
-  /** 폭이 바뀌기 전의 대화를 사본으로 세워 흐리고, 새 대화는 그 밑에서 나타나게 한다. */
-  function ghostOf(body: El, wide: number, delay: number): { el: El; inset: number; wide: number; close(): void } | null {
+  /**
+   * 폭이 바뀌기 전의 대화를 사본으로 세워 흐리고, 새 대화는 그 밑에서 나타나게 한다.
+   * `raised`는 대화 상자의 위쪽 끝이 옛 자리에서 올라간 거리다. 사본의 글은 그만큼 내려 제자리에 둔다.
+   */
+  function ghostOf(body: El, wide: number, delay: number, raised: number): { el: El; inset: number; wide: number; close(): void } | null {
     const scroll = live(body, CHAT_SCROLL).find((el) => el.offsetHeight > 0);
     const parent = scroll?.parentElement;
     if (!scroll || !parent) return null;
@@ -691,7 +763,7 @@ export function createMotion(railAttribute: string): MotionEngine {
     const width = chat?.rect.w ?? wide;
     const end = scroll.scrollHeight - scroll.offsetHeight;
     const old = pressed && Date.now() - pressed.at < PRESS_MS ? pressed.tops.get(scroll) : undefined;
-    const was = atEnd ? end : Math.min(old ?? scroll.scrollTop, end);
+    const was = atEnd ? end : Math.min((old ?? scroll.scrollTop) - raised, end);
     const el = copyChat(() => document.createElement("div"), scroll, parent, live(body, OUTLINE)[0] ?? null, was - scroll.scrollTop);
     body.removeAttribute(HOLD);
     if (scroll.scrollTop !== now) scroll.scrollTop = now;
