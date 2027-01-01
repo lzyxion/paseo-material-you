@@ -130,6 +130,8 @@ const ENTER_DELAY_MS = 120;
 /** 좁아지는 칸의 안쪽을 옛 폭으로 붙들어 두는 시간. 이때면 칸이 거의 다 줄어 있다. */
 const HOLD_MS = 185;
 const HOLD = "data-my-hold";
+/** 제목 줄을 품은 채 움직이는 칸 */
+const TITLED = "data-my-titled";
 /** 움직임이 끝날 무렵 여백이 바뀌면 이만큼 더 걸려 옮긴다. */
 const LATE_MS = 180;
 /** Paseo가 대화의 여백을 마저 정하기를 기다리는 시간 */
@@ -189,7 +191,7 @@ export function motionCss(on: string): string {
   const still = "@media (prefers-reduced-motion: no-preference)";
   return [
     // 물려주면 값이 바뀔 때마다 사이드바의 모든 요소를 다시 계산하므로, 쓰는 요소마다 직접 적는다.
-    ...["--my-slide", "--my-slide-to", "--my-hold"].map(
+    ...["--my-slide", "--my-slide-to", "--my-hold", "--my-title"].map(
       (name) => `@property ${name} { syntax: "<length>"; inherits: false; initial-value: 0px; }`,
     ),
     // 자리는 이미 새 폭으로 잡아 두고, 사이드바의 판만 넓은 쪽 폭으로 두었다가 밀어 넣거나 뺀다.
@@ -198,6 +200,9 @@ export function motionCss(on: string): string {
     `${panel} > div { width: var(--my-slide-to) !important; min-width: 0 !important; }`,
     `${slide} [data-testid="workspace-shell"] { clip-path: none; }`,
     `[${HOLD}] { width: var(--my-hold) !important; min-width: 0 !important; max-width: none !important; align-self: flex-start !important; }`,
+    // 제목 줄은 칸과 따로 움직이므로 그 높이까지는 옆으로 넘쳐도 자르지 않는다. 움직임의 프레임에 적으면 배율이
+    // 2배인 화면에서 Chromium이 높이를 절반으로 읽어 제목 줄의 아래쪽이 잘린다.
+    `[${TITLED}] { overflow: visible !important; clip-path: polygon(-9999px -9999px, 9999px -9999px, 9999px var(--my-title), 100% var(--my-title), 100% 100%, 0 100%, 0 var(--my-title), -9999px var(--my-title)) !important; }`,
     `${slide} [data-testid="dock-divider-right"], ${slide} [data-testid="left-sidebar-resize-handle"] { opacity: 0; }`,
     `[${GHOST}] { background: color-mix(in srgb, var(--my-surface0, transparent) 90%, transparent); border-radius: ${SHAPE.large}px; }`,
     `[${EXPLORER_GHOST}] { background: var(--colors-surface-sidebar) !important; }`,
@@ -347,8 +352,6 @@ export function createMotion(railAttribute: string): MotionEngine {
       const h = was.h + (to.h - was.h) * e;
       return { e, x: (was.x - to.x) * (1 - e), y: (was.y - to.y) * (1 - e), w, sx: w / to.w, sy: h / to.h };
     };
-    // 제목 줄은 칸과 따로 움직이므로 그 높이까지는 옆으로 넘쳐도 자르지 않는다.
-    const clip = `polygon(-9999px -9999px, 9999px -9999px, 9999px ${top}px, 100% ${top}px, 100% 100%, 0 100%, 0 ${top}px, -9999px ${top}px)`;
     const outer = play(
       el,
       CURVE.map((_, i) => {
@@ -356,11 +359,18 @@ export function createMotion(railAttribute: string): MotionEngine {
         return {
           transformOrigin: `0 ${top}px`,
           transform: `translate(${x}px, ${y}px) scale(${sx}, ${sy})`,
-          ...(top > 0 ? { overflow: "visible", clipPath: clip } : { overflow: "hidden" }),
+          ...(top > 0 ? {} : { overflow: "hidden" }),
         };
       }),
       { duration: MOVE_MS, delay, fill: "backwards" },
     );
+    if (top > 0) {
+      vars.set(el, "--my-title", `${top}px`);
+      el.setAttribute(TITLED, "");
+      const done = () => el.removeAttribute(TITLED);
+      clear.push(done);
+      outer.finished.then(done, () => {});
+    }
     /** 칸이 움직이기 시작한 뒤로 지난 시간 */
     const elapsed = () =>
       outer.startTime === null ? 0 : Math.max(0, Number(document.timeline.currentTime ?? 0) - outer.startTime - delay);
@@ -411,21 +421,27 @@ export function createMotion(railAttribute: string): MotionEngine {
     let nudges: Motion[] = [];
     const arrange = () => {
       const old = inside;
+      const slipAt = (i: number) => (drop === null ? 0 : drop * (1 - spot(i).e) - spot(i).y);
       inside = children.map((child) => {
         const title = isTitle(child);
         return along(child, steps, (i) => {
-          const { e, x, y, sx, sy } = spot(i);
+          const { x, y, sx, sy } = spot(i);
           const dx = title ? -x : shift(child, i);
-          const slip = child === body && !title && drop !== null ? drop * (1 - e) - y : 0;
-          const dy = title && !newTitle ? -y : slip;
+          const dy = title && !newTitle ? -y : 0;
           return {
-            // 제목 아래로 들어간 만큼은 가린다.
-            clipPath: `inset(${Math.max(0, -slip)}px -9999px -9999px)`,
+            clipPath: "inset(0px -9999px -9999px)",
             transformOrigin: `${-child.offsetLeft}px ${top - child.offsetTop}px`,
             transform: `translate(${dx / sx}px, ${dy / sy}px) scale(${1 / sx}, ${1 / sy})`,
           };
         });
       });
+      if (body && !isTitle(body) && drop !== null) {
+        // 대화의 위아래는 본문 상자가 아니라 그 안쪽을 민다. 상자는 제자리에서 제목과 탭 줄로 넘친 만큼을 가린다.
+        // 가리는 양(clip-path)을 움직이면 배율이 2배인 화면에서 Chromium이 덜 가려, 글자가 제목 위로 올라온다.
+        for (const part of Array.from(body.children)) {
+          inside.push(along(part, steps, (i) => ({ translate: `0 ${slipAt(i)}px` })));
+        }
+      }
       if (body) {
         // 스크롤바는 칸의 오른쪽 끝에, 턴 목록은 왼쪽 끝에 붙어 있어야 한다.
         const { x, w } = layout(body);
