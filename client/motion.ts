@@ -775,7 +775,7 @@ export function createMotion(railAttribute: string): MotionEngine {
     // 작업 영역이 좁아지면 Paseo는 한 줄 제목을 칸 안의 두 줄 제목으로 바꾸고, 본문이 그 자리까지 올라온다.
     const top = ({ panes }: Snapshot) => Math.min(...[...panes.values()].map(({ rect }) => rect.y));
     const drop = known ? top(now) - top(before) : 0;
-    if (Math.abs(left) >= 1 || Math.abs(right) >= 1) moveFrame(now, left, right, now.header && !before.header ? Math.max(0, drop) : 0);
+    if (Math.abs(left) >= 1 || Math.abs(right) >= 1 || (now.header && !before.header)) moveFrame(now, left, right, now.header && !before.header ? Math.max(0, drop) : 0);
     if (before.header && !now.header && drop <= -1) leaveBand(now, left, right, -drop);
     if (now.explorer && !before.explorer) {
       const { el, rect } = now.explorer;
@@ -784,7 +784,28 @@ export function createMotion(railAttribute: string): MotionEngine {
     if (before.explorer && !now.explorer) leaveExplorer(before.explorer, now.canvas, before.header !== null);
   }
 
+  /**
+   * 창이나 사이드바의 폭을 바꾸다가 제목 줄만 바뀐 때의 시작 모습. 폭은 이미 손을 따라왔으므로 위쪽 끝만 옛 자리에
+   * 두고, 나머지는 새 자리로 맞춰 움직이지 않게 한다.
+   */
+  function retitled(before: Snapshot, now: Snapshot): Snapshot {
+    const first = Math.min(...[...now.panes.values()].map(({ rect }) => rect.y));
+    const upper = Math.min(...[...before.panes.values()].map(({ rect }) => rect.y));
+    const raise = (rect: Rect, by: number): Rect => ({ ...rect, y: rect.y + by, h: rect.h - by });
+    const panes = new Map(
+      [...now.panes].map(([id, pane]) => {
+        const by = pane.rect.y - first < 1 ? upper - first : 0;
+        const was = before.panes.get(id)?.body;
+        const body = by !== 0 && pane.body && was ? raise(pane.body, was.y - pane.body.y) : pane.body;
+        return [id, { ...pane, rect: raise(pane.rect, by), body }];
+      }),
+    );
+    return { ...now, header: before.header, panes };
+  }
+
   let delay = 0;
+  /** 사이드바나 칸이 움직이는 동안에는 제목 줄의 변화도 그 움직임에 들어 있다. */
+  let busyUntil = 0;
   function refresh() {
     if (!enabled) return;
     const now = snapshot();
@@ -803,9 +824,12 @@ export function createMotion(railAttribute: string): MotionEngine {
       delay = closed.length > 0 && stays ? AFTER_EXIT_MS : 0;
       if (stays) for (const [, pane] of closed) leaveGhost(pane);
       from = { shot: before, until: Date.now() + SETTLE_MS };
+      busyUntil = Date.now() + delay + MOVE_MS;
       animate(before, now, delay);
     } else if (from && Date.now() < from.until && moved(before, now)) {
       animate(from.shot, now, delay);
+    } else if (!now.header !== !before.header && Date.now() >= busyUntil) {
+      animate(retitled(before, now), now, 0);
     } else for (const task of follow) task();
   }
   const moved = (a: Snapshot, b: Snapshot) =>

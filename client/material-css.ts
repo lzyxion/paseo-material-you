@@ -90,6 +90,8 @@ export function materialCss(on: string, roles: Roles): string {
       border-radius: ${SHAPE.large}px !important; box-shadow: ${LEVEL2} !important; }`,
     `${at("[data-menu-item]")} { border-radius: ${SHAPE.medium}px !important; }`,
     `${at(`${id("combobox-desktop-container")} [role="option"]`)} { margin-inline: 4px; border-radius: ${SHAPE.medium}px !important; }`,
+    // 좁은 창의 탭 목록은 줄에 역할이 없고, 줄과 그 안의 누르는 자리가 바탕을 따로 칠한다.
+    `${at(`${id("combobox-desktop-container")} [data-combobox-option-index] > div`, `${id("combobox-desktop-container")} [data-combobox-option-index] > div > [tabindex]`)} { border-radius: ${SHAPE.medium}px !important; }`,
     `${dialogs} { --colors-surface0: var(--md-surface-container-high); --colors-surface1: var(--md-surface-container-high);
       background-color: var(--md-surface-container-high) !important; border-color: transparent !important;
       border-radius: ${SHAPE.extraLarge}px !important; box-shadow: ${LEVEL3} !important; }`,
