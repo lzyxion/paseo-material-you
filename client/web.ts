@@ -392,13 +392,14 @@ function css(look: Look, roles: Roles, url: string | null): string {
   }
 
   /** 작업 영역 둘레의 판. 구멍 하나를 뺀 나머지를 그림자로 칠하고, 이미 판이 있는 쪽(위와 사이드바)으로 번지는 것은 잘라낸다.
+   * 제목 줄이 없으면 위쪽에도 `top`만큼의 테두리를 두른다.
    * 움직이는 동안 가로로 줄어들어도 창 끝이 비지 않게, 창 끝 쪽은 넉넉히 남긴다. 사이드바 쪽은 1px씩 겹친다.
    * 폭을 끌어 조절하면 경계가 소수점 자리에 놓여, 딱 맞추면 실선이 비친다. */
-  function holeFrame(right: number): string {
+  function holeFrame(right: number, top = TITLE): string {
     // 곡선은 안쪽 칸의 모서리와 중심이 같아야 틈이 고르다.
     const curve = RADIUS + (look.tiles ? GAP : 0);
-    return `content: ""; position: absolute; inset: ${TITLE}px ${right}px ${RIM}px 0; pointer-events: none;
-      clip-path: inset(0 ${right > 0 ? -curve : -1}px ${-RIM}px -1px); border-radius: ${curve}px;
+    return `content: ""; position: absolute; inset: ${top}px ${right}px ${RIM}px 0; pointer-events: none;
+      clip-path: inset(${top === TITLE ? 0 : -top}px ${right > 0 ? -curve : -1}px ${-RIM}px -1px); border-radius: ${curve}px;
       box-shadow: 0 0 0 ${curve}px ${sidebarFace};`;
   }
 
@@ -412,6 +413,7 @@ function css(look: Look, roles: Roles, url: string | null): string {
     const docked = `${canvas}:has(${panel})`;
     /** 탐색기가 열렸을 때 그 왼쪽에 남는 작업 영역 */
     const center = `${canvas} :has(+ * ${panel})`;
+    const narrow = `${canvas}:has([data-testid="compact-header-bar-groups"])`;
     // 칸이 하나면 제목 줄이 칸 안에 있다. 그때는 칸의 판을 제목 줄 아래에서 시작하게 따로 그린다.
     const titledPane = `${pane}:has(${title})`;
     // 플러그인 화면과 예약처럼 작업 영역을 통째로 쓰는 화면. 설정은 따로 꾸민다.
@@ -437,7 +439,7 @@ function css(look: Look, roles: Roles, url: string | null): string {
 
       // 작업 영역이 아주 좁으면 Paseo가 두 줄짜리 제목을 쓴다. 칸 밖에 나온 때는 배경이 없으므로 판을 깔아 준다.
       `${canvas} :has([data-testid="compact-header-bar-groups"]):has(+ * [data-testid="split-group-child"]) {
-        background: ${sidebarFace}; border-radius: ${tile}px; margin: 0 ${edge}px; }`,
+        background: ${sidebarFace}; border-radius: ${tile}px; margin: ${edge}px; }`,
 
       `${titledPane} { isolation: isolate; margin-top: 0; background-color: transparent !important; box-shadow: none; border-radius: 0 0 ${tile}px ${tile}px; }`,
       `${titledPane} ${title} { margin-bottom: ${2 * edge}px; }`,
@@ -450,6 +452,13 @@ function css(look: Look, roles: Roles, url: string | null): string {
       `${center} { padding: ${edge}px; }`,
       `${docked}:has(${title}) :has(+ * ${panel}) { padding: 0 ${edge}px ${RIM + edge}px; }`,
       `${docked}:has(${title}) :has(+ * ${panel})::after { ${holeFrame(0)} }`,
+      // 좁아서 제목이 칸 안의 두 줄로 바뀌면 위쪽 띠가 없다. 그때는 위에도 아래와 같은 테두리를 둘러 네 모서리를 지킨다.
+      `${narrow} { padding: ${RIM + edge}px ${RIM + edge}px ${RIM + edge}px ${edge}px; }`,
+      `${narrow}::after { ${holeFrame(RIM, RIM)} }`,
+      `${narrow}:has(${panel}) { padding: 0; }`,
+      `${narrow}:has(${panel})::after { content: none; }`,
+      `${narrow}:has(${panel}) :has(+ * ${panel}) { padding: ${RIM + edge}px ${edge}px; }`,
+      `${narrow}:has(${panel}) :has(+ * ${panel})::after { ${holeFrame(0, RIM)} }`,
       `${explorer} { clip-path: none; background: ${sidebarFace} !important; }`,
       `${canvas}:has(${title}) ${panel} { background: linear-gradient(transparent ${TITLE}px, ${sidebarFace} ${TITLE}px) !important; }`,
       `${canvas}:has(${title}) ${panel} [data-testid="workspace-explorer-sidebar"] > :first-child [data-testid="workspace-tabs-row"] { border-bottom-color: transparent; }`,
