@@ -1,6 +1,7 @@
 {
   "id": "material-you",
   "name": "Material You",
+  "icon": "assets/icon.png",
   "description": "Dynamic color theme from your wallpaper, with a wallpaper backdrop and tiled panes",
   "media": ["assets/workspace.png", "assets/light.png", "assets/theme.png", "assets/settings.png"],
   "translations": {
