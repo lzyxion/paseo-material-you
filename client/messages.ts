@@ -56,7 +56,8 @@ const en = {
   brightnessHint: "Auto follows the theme file, or the system when the file does not set it",
 
   background: "Background",
-  decoration: "Decoration (desktop and web)",
+  layout: "Layout",
+  desktopAndWeb: "desktop and web",
   picture: "Background picture",
   pictureHint: "Shows the wallpaper behind the workspace",
   opacity: "Panel opacity",
@@ -139,7 +140,8 @@ const ko: Record<Key, string> = {
   brightnessHint: "자동은 테마 파일의 밝기를 따르고, 없으면 시스템을 따릅니다",
 
   background: "배경",
-  decoration: "꾸밈 (데스크톱과 웹)",
+  layout: "배치",
+  desktopAndWeb: "데스크톱과 웹",
   picture: "배경 사진",
   pictureHint: "작업 화면 뒤에 사진을 깝니다",
   opacity: "패널 불투명도",

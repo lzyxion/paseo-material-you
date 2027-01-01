@@ -149,7 +149,7 @@ interface Props {
   onSelect(id: string): void;
   /** 랜덤 이미지를 받을 주소. 비어 있으면 기본 서비스 */
   randomFrom: string;
-  /** 목록 위에 이어 붙일 설정 줄 */
+  /** 목록 아래에 이어 붙일 설정 줄 */
   children?: ReactNode;
 }
 
@@ -184,8 +184,8 @@ export function Wallpapers({ theme, selected, onSelect, randomFrom, children }: 
           disabled={library.busy}
           onPress={library.draw}
         />
-        {children}
         <WallpaperGrid theme={theme} library={library} padding={16} />
+        {children}
       </SettingsCard>
     </SettingsSection>
   );

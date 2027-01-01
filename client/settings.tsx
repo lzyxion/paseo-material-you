@@ -77,21 +77,6 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
         onSelect={settings.pickWallpaper}
         randomFrom={values.randomUrl}
       >
-        <SettingsInput
-          label={t("randomUrl")}
-          hint={t("randomUrlHint")}
-          error={badUrl ? t("randomUrlBad") : undefined}
-          placeholder="https://picsum.photos/2560/1440"
-          initialValue={values.randomUrl}
-          onChangeText={setDraftUrl}
-        />
-        <SettingsAction
-          label={t("applyUrl")}
-          hint={t("applyUrlHint")}
-          actionLabel={t("save")}
-          disabled={badUrl || nextUrl === values.randomUrl}
-          onPress={() => save({ randomUrl: nextUrl })}
-        />
         <SettingsSelect
           label={t("rotate")}
           hint={t("rotateHint")}
@@ -118,9 +103,31 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
             onValueChange={(from) => save({ rotateFrom: from as Values["rotateFrom"] })}
           />
         ) : null}
+        <SettingsInput
+          label={t("randomUrl")}
+          hint={t("randomUrlHint")}
+          error={badUrl ? t("randomUrlBad") : undefined}
+          placeholder="https://picsum.photos/2560/1440"
+          initialValue={values.randomUrl}
+          onChangeText={setDraftUrl}
+        />
+        <SettingsAction
+          label={t("applyUrl")}
+          hint={t("applyUrlHint")}
+          actionLabel={t("save")}
+          disabled={badUrl || nextUrl === values.randomUrl}
+          onPress={() => save({ randomUrl: nextUrl })}
+        />
       </Wallpapers>
       <SettingsSection title={t("color")}>
         <SettingsCard>
+          <SettingsSelect
+            label={t("brightness")}
+            hint={t("brightnessHint")}
+            value={values.mode}
+            options={options(MODES)}
+            onValueChange={(mode) => save({ mode: mode as Values["mode"] })}
+          />
           <SettingsSelect
             label={t("source")}
             hint={t("sourceHint")}
@@ -145,16 +152,9 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
               onPress={() => save({ path: (draftPath ?? values.path).trim() })}
             />
           )}
-          <SettingsSelect
-            label={t("brightness")}
-            hint={t("brightnessHint")}
-            value={values.mode}
-            options={options(MODES)}
-            onValueChange={(mode) => save({ mode: mode as Values["mode"] })}
-          />
         </SettingsCard>
       </SettingsSection>
-      <SettingsSection title={t("decoration")}>
+      <SettingsSection title={`${t("background")} (${t("desktopAndWeb")})`}>
         <SettingsCard>
           <SettingsSwitch
             label={t("picture")}
@@ -162,23 +162,33 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
             value={values.wallpaper}
             onValueChange={(wallpaper) => save({ wallpaper })}
           />
-          <SettingsSlider
-            {...slider("opacity")}
-            label={t("opacity")}
-            hint={t("opacityHint")}
-            min={30}
-            max={100}
-            unit="%"
-          />
-          <SettingsSlider
-            {...slider("dim")}
-            label={t("dim")}
-            hint={t("dimHint")}
-            min={0}
-            max={90}
-            unit="%"
-          />
-          <SettingsSlider {...slider("blur")} label={t("blur")} hint={t("blurHint")} min={0} max={60} unit="px" />
+          {values.wallpaper ? (
+            <SettingsSlider
+              {...slider("opacity")}
+              label={t("opacity")}
+              hint={t("opacityHint")}
+              min={30}
+              max={100}
+              unit="%"
+            />
+          ) : null}
+          {values.wallpaper ? (
+            <SettingsSlider
+              {...slider("dim")}
+              label={t("dim")}
+              hint={t("dimHint")}
+              min={0}
+              max={90}
+              unit="%"
+            />
+          ) : null}
+          {values.wallpaper ? (
+            <SettingsSlider {...slider("blur")} label={t("blur")} hint={t("blurHint")} min={0} max={60} unit="px" />
+          ) : null}
+        </SettingsCard>
+      </SettingsSection>
+      <SettingsSection title={`${t("layout")} (${t("desktopAndWeb")})`}>
+        <SettingsCard>
           <SettingsSwitch
             label={t("tiles")}
             hint={t("tilesHint")}
