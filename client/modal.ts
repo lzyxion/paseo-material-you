@@ -66,6 +66,8 @@ const SHELL = '[data-testid="wide-shell"]';
 const HIDDEN = '[aria-hidden="true"][style*="display: none"]';
 const SETTINGS = '[data-testid="settings-sidebar"]';
 const SHOWN = `div:not([style*="display: none"])`;
+/** 데스크톱 앱에서 창을 끄는 자리 */
+const DRAG = "data-window-drag-region";
 const HEADER_PAD = 12;
 const CLOSE = '[data-testid="settings-back-to-workspace"], [data-testid="plugin-surface-close"]';
 const PRIOR = `${HIDDEN}:not([${PAST}], [${WINDOW}])`;
@@ -120,6 +122,9 @@ export function modalCss(on: string): string {
     `${surface} > [data-testid="composer-dock-header"] { padding: 10px 10px 0 !important; }`,
     // 닫을 때는 이 단추를 대신 누른다. 바깥 누르기와 Esc로 닫으므로 보일 필요는 없다.
     `${surface} [data-testid="plugin-surface-close"] { display: none !important; }`,
+    // 데스크톱 앱의 창 끄는 자리는 움직임이 끝나도 움직이던 때의 위치에 남아, 그 아래의 탭을 눌러도 창이 잡힌다.
+    // 창 안과 그 뒤의 칸에서는 쓰지 않는다. 앱을 옮길 때는 맨 위 제목 줄을 잡으면 된다.
+    `${on} ${MODAL}, ${on} ${MODAL} [${DRAG}], ${on} ${BEHIND} [data-testid="split-group-child"] [${DRAG}]:not([data-testid="composer-dock-header"] *) { -webkit-app-region: no-drag !important; }`,
     // 데스크톱 앱은 머리글에 최소화와 닫기 단추의 자리를 비워 둔다. 창 안에서는 필요 없다.
     `${on} ${MODAL} [data-testid="screen-header-row"] { padding-left: ${HEADER_PAD}px !important; padding-right: ${HEADER_PAD}px !important; }`,
     pagesCss(on),
