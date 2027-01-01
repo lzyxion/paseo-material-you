@@ -180,11 +180,12 @@ const TABS_ROW = '[data-testid="workspace-tabs-row"]';
 const BUBBLE = '[data-testid="user-message"]';
 /**
  * 폭이 바뀐 대화의 옛 글과 새 글을 겹쳐 넘기는 시간. 새 글이 거의 다 보인 뒤에 옛 글이 빠져야 그 사이에 대화가
- * 옅어져 깜빡이지 않는다.
+ * 옅어져 깜빡이지 않는다. 오래 겹치면 표의 같은 숫자가 두 곳에 보이므로, 칸이 빨리 움직이는 동안 짧게 바꾼다.
  */
-const NEW_TEXT_MS = 110;
-const OLD_TEXT_MS = 120;
-const OLD_TEXT_DELAY_MS = 40;
+const NEW_TEXT_MS = 40;
+const OLD_TEXT_MS = 40;
+const NEW_TEXT_DELAY_MS = 50;
+const OLD_TEXT_DELAY_MS = 68;
 /** 누른 뒤 이 안에 바뀐 배치는 그 누름 때문으로 본다. */
 const PRESS_MS = 1000;
 /** 좁아질 때 Paseo가 입력창의 안내 글을 짧은 것으로 바꾸기를 기다리는 시간. 그동안 두 줄이 되지 않게 한다. */
@@ -787,7 +788,7 @@ export function createMotion(railAttribute: string): MotionEngine {
     const done = () => el.remove();
     clear.push(done);
     play(el, [{ opacity: 1 }, { opacity: 0 }], { duration: OLD_TEXT_MS, delay: delay + OLD_TEXT_DELAY_MS, fill: "both" }).finished.then(done, done);
-    play(scroll, [{ opacity: 0 }, { opacity: 1 }], { duration: NEW_TEXT_MS, delay, easing: "ease-out", fill: "backwards" });
+    play(scroll, [{ opacity: 0 }, { opacity: 1 }], { duration: NEW_TEXT_MS, delay: delay + NEW_TEXT_DELAY_MS, easing: "ease-out", fill: "backwards" });
     return { el, inset, wide: width, close };
   }
 
