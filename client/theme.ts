@@ -39,6 +39,21 @@ export function previewLook(patch: Preview): void {
   preview(patch);
 }
 
+let shown: Look | null = null;
+const watchers = new Set<() => void>();
+
+/** 지금 화면에 칠해진 모습. 플러그인 화면도 이것을 써야 나머지 화면과 한 번에 바뀐다. */
+export function shownLook(): Look | null {
+  return shown;
+}
+
+export function onShownLook(listener: () => void): () => void {
+  watchers.add(listener);
+  return () => {
+    watchers.delete(listener);
+  };
+}
+
 export function startTheme(client: PluginClientContext): () => void {
   const backdrop = createBackdrop();
   const cached = lookSchema.safeParse(readCache());
@@ -93,10 +108,19 @@ export function startTheme(client: PluginClientContext): () => void {
     backdrop.update({ ...look, ...trial }, colors, dark ? look.roles.dark : look.roles.light, wallpaper?.url ?? null);
   }
 
+  // 간격이나 불투명도 같은 조절에는 효과를 넣지 않는다.
+  const face = (value: Look | null) =>
+    value && JSON.stringify([value.wallpaper, value.mode, value.light, value.dark, value.roles]);
+  const revealing = (next: Look) => settled && face(next) !== face(look);
+
   /** 새 사진이 준비된 뒤에 색과 함께 바꾼다. 그사이 더 새로운 모습이 오면 물러난다. */
   async function show(next: Look) {
     latest = next;
+    // 앞의 효과가 끝나기 전에 바꾸면 퍼지던 원 안의 색이 갑자기 바뀐다.
+    if (revealing(next)) await backdrop.idle();
+    if (stopped || latest !== next) return;
     const id = next.wallpaper;
+    let photo = wallpaper;
     if (id && id !== wallpaper?.id) {
       if (!settled) commit(next);
       const url = await loadWallpaper(id);
@@ -104,9 +128,9 @@ export function startTheme(client: PluginClientContext): () => void {
         if (url) backdrop.discard(url);
         return;
       }
-      if (url) return reveal(next, { id, url });
+      if (url) photo = { id, url };
     }
-    return reveal(next, wallpaper);
+    return reveal(next, photo);
   }
 
   async function reveal(next: Look, photo: typeof wallpaper) {
@@ -114,10 +138,7 @@ export function startTheme(client: PluginClientContext): () => void {
       wallpaper = photo;
       commit(next);
     };
-    // 간격이나 불투명도 같은 조절에는 효과를 넣지 않는다.
-    const face = (value: Look | null) =>
-      value && JSON.stringify([value.wallpaper, value.mode, value.light, value.dark, value.roles]);
-    if (settled && face(next) !== face(look)) await backdrop.change(update);
+    if (revealing(next)) await backdrop.change(update);
     else update();
     settled = true;
   }
@@ -127,6 +148,8 @@ export function startTheme(client: PluginClientContext): () => void {
     endPreview();
     writeCache(look);
     apply();
+    shown = next;
+    for (const watcher of watchers) watcher();
   }
 
   async function loadWallpaper(id: string): Promise<string | null> {

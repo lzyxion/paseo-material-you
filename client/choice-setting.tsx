@@ -40,9 +40,7 @@ export function ChoiceSetting<Value extends string>({
               accessibilityRole="button"
               accessibilityLabel={`${label}: ${option.label}`}
               aria-selected={active}
-              onPress={() => {
-                if (!active) onChange(option.value);
-              }}
+              onPress={() => onChange(option.value)}
               style={{
                 height: 32,
                 justifyContent: "center",

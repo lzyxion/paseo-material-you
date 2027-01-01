@@ -199,13 +199,15 @@ export interface Backdrop {
   update(look: Look, colors: Colors, roles: Roles, url: string | null): void;
   /** `apply`가 바꾸는 사진과 색을 원이 퍼지는 효과로 드러낸다. */
   change(apply: () => void): Promise<void>;
+  /** 진행 중인 효과가 끝나기를 기다린다. */
+  idle(): Promise<void>;
   /** `prepare`만 하고 쓰지 않을 사진을 버린다. */
   discard(url: string): void;
   dispose(): void;
 }
 
 export function createBackdrop(): Backdrop {
-  if (!web) return { prepare: async () => "", update() {}, discard() {}, change: async (apply) => apply(), dispose() {} };
+  if (!web) return { prepare: async () => "", update() {}, discard() {}, change: async (apply) => apply(), idle: async () => {}, dispose() {} };
   const { document, URL, Blob } = web;
   const root = document.documentElement;
   const style = document.createElement("style");
@@ -261,6 +263,7 @@ export function createBackdrop(): Backdrop {
       return next;
     },
     discard: (unused) => URL.revokeObjectURL(unused),
+    idle: () => revealer.idle(),
     async change(apply) {
       if (!root.hasAttribute(ATTRIBUTE)) return apply();
       await revealer.run(async () => {

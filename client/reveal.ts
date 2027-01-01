@@ -13,8 +13,11 @@ interface Box {
   width: number;
   height: number;
 }
-interface PointerTarget {
-  closest?(selector: string): { getBoundingClientRect(): Box } | null;
+interface PickedElement {
+  getBoundingClientRect(): Box;
+}
+interface PickTarget {
+  closest?(selector: string): PickedElement | null;
 }
 interface RevealGlobals {
   innerWidth: number;
@@ -31,11 +34,14 @@ interface RevealGlobals {
     startViewTransition?(update: () => Promise<void>): Transition;
   };
   matchMedia(query: string): { matches: boolean };
-  addEventListener(type: "click", listener: (event: PointerEvent) => void, capture: true): void;
-  removeEventListener(type: "click", listener: (event: PointerEvent) => void, capture: true): void;
+  addEventListener(type: PickEventType, listener: (event: PickEvent) => void, capture: true): void;
+  removeEventListener(type: PickEventType, listener: (event: PickEvent) => void, capture: true): void;
 }
-interface PointerEvent {
-  target: PointerTarget | null;
+type PickEventType = "pointerdown" | "click" | "keydown";
+interface PickEvent {
+  target: PickTarget | null;
+  clientX: number;
+  clientY: number;
 }
 
 const web = Platform.OS === "web" ? (globalThis as unknown as RevealGlobals) : null;
@@ -46,6 +52,8 @@ const EASING = "cubic-bezier(0.45, 0, 0.25, 1)";
 /** 이보다 오래전에 누른 것은 이번 변화와 관계없다고 본다. 랜덤 이미지를 받는 시간을 넉넉히 잡았다. */
 const CLICK_MS = 15_000;
 const PICKED = "button, a, [role='button'], [role='option'], [role='menuitem'], [role='switch']";
+/** 넓어서 가운데가 아니라 손을 뗀 자리에서 시작할 곳 */
+const WIDE = "input, [role='slider']";
 
 const on = (part: string) => `:root[${ATTRIBUTE}]::view-transition${part}`;
 export const revealCss = `
@@ -63,24 +71,45 @@ export const revealCss = `
 export interface Revealer {
   /** `update`는 새 화면이 다 칠해진 뒤에 끝나야 한다. */
   run(update: () => Promise<void>): Promise<void>;
+  /** 진행 중인 효과가 끝나기를 기다린다. */
+  idle(): Promise<void>;
   dispose(): void;
 }
 
 export function createRevealer(): Revealer {
-  if (!web) return { run: (update) => update(), dispose() {} };
+  if (!web) return { run: (update) => update(), idle: async () => {}, dispose() {} };
   const { document } = web;
   const root = document.documentElement;
   let clicked: { x: number; y: number; at: number } | null = null;
-  let running = false;
+  let running: Promise<void> | null = null;
+  let wide: PickedElement | null = null;
 
-  const onClick = (event: PointerEvent) => {
-    // 고른 뒤에는 메뉴가 닫혀 자리가 사라지므로 누를 때 적어 둔다.
-    const box = event.target?.closest?.(PICKED)?.getBoundingClientRect();
-    if (box) {
-      clicked = { x: box.left + box.width / 2, y: box.top + box.height / 2, at: Date.now() };
-    }
+  const center = (node: PickedElement) => {
+    const box = node.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2, at: Date.now() };
   };
+  // 끌다가 밖에서 손을 떼면 click이 다른 요소로 가므로 누른 곳을 기억한다.
+  const onDown = (event: PickEvent) => {
+    wide = event.target?.closest?.(WIDE) ?? null;
+  };
+  const onClick = (event: PickEvent) => {
+    // 고른 뒤에는 메뉴가 닫혀 자리가 사라지므로 누를 때 적어 둔다.
+    const picked = event.target?.closest?.(PICKED);
+    if (picked) clicked = center(picked);
+    else if (wide) {
+      const { left, top, width, height } = wide.getBoundingClientRect();
+      const within = (value: number, from: number, size: number) => Math.min(from + size, Math.max(from, value));
+      clicked = { x: within(event.clientX, left, width), y: within(event.clientY, top, height), at: Date.now() };
+    }
+    wide = null;
+  };
+  const onKey = (event: PickEvent) => {
+    const typed = event.target?.closest?.(WIDE);
+    if (typed) clicked = center(typed);
+  };
+  web.addEventListener("pointerdown", onDown, true);
   web.addEventListener("click", onClick, true);
+  web.addEventListener("keydown", onKey, true);
 
   /** 저절로 바뀔 때는 누른 자리가 없으니 아무 데서나 시작한다. */
   function origin(): { x: number; y: number } {
@@ -118,15 +147,14 @@ export function createRevealer(): Revealer {
     async run(update) {
       const still = web.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (!document.startViewTransition || still || running) return update();
-      running = true;
       const from = origin();
       root.setAttribute(ATTRIBUTE, "");
       const transition = document.startViewTransition(update);
       const finish = () => {
-        running = false;
+        running = null;
         root.removeAttribute(ATTRIBUTE);
       };
-      transition.finished.then(finish, finish);
+      running = transition.finished.then(finish, finish);
       // 창이 가려져 있으면 효과만 건너뛰고 내용은 바뀐다.
       transition.ready.then(
         () => spread(from),
@@ -134,6 +162,13 @@ export function createRevealer(): Revealer {
       );
       await transition.updateCallbackDone;
     },
-    dispose: () => web.removeEventListener("click", onClick, true),
+    async idle() {
+      await running;
+    },
+    dispose() {
+      web.removeEventListener("pointerdown", onDown, true);
+      web.removeEventListener("click", onClick, true);
+      web.removeEventListener("keydown", onKey, true);
+    },
   };
 }

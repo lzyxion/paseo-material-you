@@ -58,9 +58,7 @@ export function ColorSetting({ theme, value, onChange }: Props) {
                 accessibilityRole="button"
                 accessibilityLabel={`${t("pickedColor")}: ${color}`}
                 aria-selected={active}
-                onPress={() => {
-                  if (!active) onChange(color);
-                }}
+                onPress={() => onChange(color)}
                 style={{ ...circle(active), backgroundColor: color }}
               >
                 {active ? <Icon name="Check" size={14} color="#ffffff" /> : null}
