@@ -44,7 +44,6 @@ interface El extends ChatEl<El> {
   contains(node: El): boolean;
   cloneNode(deep: boolean): El;
   append(child: El): void;
-  prepend(child: El): void;
   remove(): void;
   replaceWith(node: El): void;
   animate(frames: Frame[], timing: Timing): Motion;
@@ -785,7 +784,8 @@ export function createMotion(railAttribute: string): MotionEngine {
     const wide = canvas.rect.w - side;
     band.setAttribute(BAND, "");
     band.style.cssText = `--my-band: ${rise}px; --my-band-right: ${side}px; --my-band-top: ${roof}px;`;
-    canvas.el.prepend(band);
+    // 맨 앞에 넣으면 뒤따르는 형제, 곧 작업 영역 전체의 스타일을 다시 계산한다. 끝에 넣고 순서는 z-index로 정한다.
+    canvas.el.append(band);
     const motion = play(
       band,
       CURVE.map((e) => {
@@ -835,7 +835,7 @@ export function createMotion(railAttribute: string): MotionEngine {
       real.replaceWith(spot);
       blank.replaceWith(real);
     }
-    canvas.el.prepend(ghost);
+    canvas.el.append(ghost);
     for (const { copy, top } of scrolls) copy.scrollTop = top;
     const motion = ghost.animate(
       CURVE.map((e) => ({ translate: `${rect.w * e}px 0` })),

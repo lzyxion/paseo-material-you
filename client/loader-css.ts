@@ -31,12 +31,15 @@ export function ring(share: number, size: number): string {
 }
 
 export function loaderCss(on: string): string {
-  const running = `${on} ${id("status-ring")}`;
+  // `:has()`는 `marks.ts`가 드문 표시 속성으로 바꾼다. 그래야 고리 안에 있지 않은 요소에는 아래의 `>` 규칙을 대 보지 않는다.
+  const ringOf = (name: string) => `${id(name)}:has(> div)`;
+  const running = `${on} ${ringOf("status-ring")}`;
   const waiting = `${on} ${id("status-waiting-ring")}`;
   const mask = (share: number, size = SIZE) => `-webkit-mask: ${ring(share, size)}; mask: ${ring(share, size)};`;
   const face = "box-sizing: border-box; border: 0; border-radius: 0; background: var(--colors-accent);";
   /** 탭처럼 제공자 아이콘에 겹쳐 놓는 자리 */
-  const badge = `:is([aria-label="Agent running"], [aria-label="Agent waiting"])`;
+  const labels = ['[aria-label="Agent running"]', '[aria-label="Agent waiting"]'];
+  const badge = `:is(${labels.join(", ")})`;
   const spinner = `${running} > :nth-child(2)`;
   return [
     // 회전은 Paseo의 것을 그대로 쓴다. 고리(첫째)와 가운데 점(셋째)은 감춘다.
@@ -44,12 +47,12 @@ export function loaderCss(on: string): string {
     `${spinner}, ${spinner} > div { position: absolute; inset: 0; width: auto; height: auto; }`,
     `${spinner} > div { opacity: 1; ${face} ${mask(RUNNING)} }`,
     `${waiting} { position: relative; }`,
-    `${waiting} > * { visibility: hidden; }`,
+    `${on} ${ringOf("status-waiting-ring")} > * { visibility: hidden; }`,
     `${waiting}::after { content: ""; position: absolute; inset: 0; ${face} ${mask(WAITING)} }`,
     // 아이콘 귀퉁이에 얹으면 서로 가리므로, 고리로 아이콘을 감싼다.
-    `${on} ${badge} { inset: ${-(AROUND - SIZE) / 2}px; width: auto; height: auto; }`,
+    `${labels.map((label) => `${on} ${label}`).join(", ")} { inset: ${-(AROUND - SIZE) / 2}px; width: auto; height: auto; }`,
     `${on} ${badge} > [data-testid] { width: 100%; height: 100%; background: none; }`,
-    `${on} ${badge} > ${id("status-ring")} > :nth-child(2) > div { ${mask(RUNNING, AROUND)} }`,
+    `${on} ${badge} > ${ringOf("status-ring")} > :nth-child(2) > div { ${mask(RUNNING, AROUND)} }`,
     `${on} ${badge} > ${id("status-waiting-ring")}::after { ${mask(WAITING, AROUND)} }`,
     `${on} :has(> ${badge}) { margin-right: ${(AROUND - SIZE) / 2}px; }`,
     `${on} :has(> ${badge}) > :first-child { transform: scale(${ICON_SCALE}); }`,

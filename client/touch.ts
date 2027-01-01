@@ -47,7 +47,8 @@ export interface Touch {
   dispose(): void;
 }
 
-export function createTouch(): Touch {
+/** `version`은 화면 구조가 바뀔 때마다 커지는 수다(`marks.ts`). */
+export function createTouch(version: () => number): Touch {
   if (!web) return { update() {}, dispose() {} };
   const { document } = web;
   let enabled = false;
@@ -84,8 +85,15 @@ export function createTouch(): Touch {
     if (borderTopWidth !== "0px" && borderTopLeftRadius !== "0px") node.setAttribute(CARD_ATTRIBUTE, "");
   };
   /** 카드에는 이름이 없어 모양(테두리와 모서리가 있는 넓은 판)으로 찾는다. */
+  let areas: Node[] = [];
+  let areasAt = -1;
   const markCards = () => {
-    for (const area of Array.from(document.querySelectorAll(CARD_AREAS))) {
+    // 카드가 놓이는 판은 거의 늘 없다. 화면 구조가 그대로면 매 프레임 다시 찾지 않는다.
+    if (areasAt !== version()) {
+      areasAt = version();
+      areas = Array.from(document.querySelectorAll(CARD_AREAS));
+    }
+    for (const area of areas) {
       // 문서 전체에서 조건을 맞춰 찾으면 매 프레임 하기에는 느리다. 보이는 판 안에서만 찾는다.
       if (area.offsetWidth === 0) continue;
       for (const node of Array.from(area.querySelectorAll(CARD_CANDIDATES))) if (!seen.has(node)) inspect(node);

@@ -24,7 +24,9 @@ export function chatCss(on: string): string {
 
   const more = id("user-message-preview-control");
   const rail = id("chat-outline-rail");
-  const tick = `${rail} > div > [role="tab"]`;
+  // `:has()`는 드문 표시 속성이 되어, 목록 밖의 요소에는 이 규칙을 대 보지 않게 한다(`marks.ts`).
+  const segments = `${rail}:has(> div) > div`;
+  const tick = `${segments} > [role="tab"]`;
   const railFace = "var(--md-surface-container)";
   const pill = `[role="button"]:has(> div > [data-testid$="-segment-0"])`;
   const panel = id("background-work-panel");
@@ -51,13 +53,13 @@ export function chatCss(on: string): string {
     `${at(`${bubble} ${more} stop`)} { stop-color: var(--md-secondary-container); }`,
 
     // 턴 목록: 눈금을 알약 모양 판에 담고, 지금 보는 턴은 primary로 표시한다. 판의 높이는 눈금 수를 따라간다.
-    `${at(`${rail} > div`)} { width: 34px !important; background-color: ${railFace}; }`,
-    `${at(`${rail} > div:first-child::before`, `${rail} > div:last-child::after`)} { content: ""; position: absolute; left: 0; right: 0; height: 12px; background-color: ${railFace}; }`,
-    `${at(`${rail} > div:first-child::before`)} { bottom: 100%; border-radius: ${SHAPE.large}px ${SHAPE.large}px 0 0; }`,
-    `${at(`${rail} > div:last-child::after`)} { top: 100%; border-radius: 0 0 ${SHAPE.large}px ${SHAPE.large}px; }`,
+    `${at(`${segments}`)} { width: 34px !important; background-color: ${railFace}; }`,
+    `${at(`${segments}:first-child::before`, `${segments}:last-child::after`)} { content: ""; position: absolute; left: 0; right: 0; height: 12px; background-color: ${railFace}; }`,
+    `${at(`${segments}:first-child::before`)} { bottom: 100%; border-radius: ${SHAPE.large}px ${SHAPE.large}px 0 0; }`,
+    `${at(`${segments}:last-child::after`)} { top: 100%; border-radius: 0 0 ${SHAPE.large}px ${SHAPE.large}px; }`,
     `${at(tick)} { align-items: center !important; padding: 0 !important; }`,
     `${at(`${tick} > div`)} { background-color: color-mix(in srgb, var(--colors-foreground-muted) 50%, transparent) !important; }`,
-    `${at(`${rail} > div:hover > [role="tab"] > div`)} { background-color: var(--colors-foreground) !important; }`,
+    `${at(`${segments}:hover > [role="tab"] > div`)} { background-color: var(--colors-foreground) !important; }`,
     `${at(`${tick}[aria-selected="true"] > div`)} { height: 4px !important; background-color: var(--colors-accent) !important; }`,
     `${at(id("chat-outline-preview"), id("chat-outline-list"))} { --colors-surface2: var(--md-secondary-container); border-color: transparent !important; border-radius: ${SHAPE.medium}px !important;
       background-color: var(--md-surface-container-high) !important; box-shadow: ${LEVEL2} !important; }`,

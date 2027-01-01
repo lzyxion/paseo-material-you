@@ -33,6 +33,11 @@ const web = Platform.OS === "web" ? (globalThis as unknown as MarkGlobals) : nul
 const RELEVANT = "[data-testid], [data-my-more], [data-prompt-text], input, svg, img";
 /** 답변 본문. 받는 동안 복사 단추의 그림이 쉴 새 없이 들고 나지만, 본문의 그림을 찾는 조건은 없다. */
 const ANSWER = '[data-testid="assistant-message"]';
+/**
+ * 움직이는 동안만 세워 두는 사본(`motion.ts`, `chat-ghost.ts`, `rail-ghost.ts`). 표시까지 베껴 오므로 다시 볼 것이 없다.
+ * 이것이 들고 날 때마다 화면을 뒤지면 움직임 한 번에 서너 번을 헛되이 찾는다.
+ */
+const GHOSTS = "[data-my-chat-ghost], [data-my-side-ghost], [data-my-explorer-ghost], [data-my-ghost], [data-my-band]";
 /** `:has()` 안에 쓰인 속성. 숨은 화면은 `aria-hidden`과 `style`이 함께 바뀌므로 앞의 것만 본다. */
 const ATTRIBUTES = ["data-testid", "aria-hidden", "aria-selected", "data-my-behind", "data-my-backdrop"];
 
@@ -46,6 +51,8 @@ export interface Marks {
   /** 스타일시트의 `:has(조건)`을 표시 속성으로 바꾼다. */
   compile(css: string): string;
   update(enabled: boolean): void;
+  /** 조건과 관계있는 것이 들고 날 때마다 커진다. 화면을 다시 뒤질 필요가 있는지 아는 데 쓴다. */
+  version(): number;
   dispose(): void;
 }
 
@@ -92,22 +99,25 @@ function alternatives(condition: string): string[] {
 /**
  * 조건을 만족하는 요소를 찾는 함수. `:has()`로 화면 전체를 훑으면 느려서, 안쪽 요소를 먼저 찾고 거슬러 올라간다.
  * 모양이 복잡한 조건은 맨 끝 요소가 있을 때만 `:has()`로 찾는다.
+ * `areas`는 찾는 요소가 모두 그 안에 있는 것들이다. 비어 있으면 화면 전체에서 찾는다.
  */
-function finder(condition: string, all: (selector: string) => Node[]): () => Set<Node> {
+type Find = (areas: string[]) => Set<Node>;
+function finder(condition: string, all: (selector: string) => Node[]): Find {
   // 쉼표로 묶은 조건 가운데 단순하지 않은 것이 있으면 하나씩 찾아 합친다.
   const parts = alternatives(condition);
   if (parts.length > 1 && parts.some((part) => /\S\s+\S/.test(part.replace(/\[[^\]]*\]/g, "[]")))) {
     const finds = parts.map((part) => finder(part, all));
-    return () => new Set(finds.flatMap((find) => Array.from(find())));
+    return (areas) => new Set(finds.flatMap((find) => Array.from(find(areas))));
   }
   const [, relation = "", inner = condition] = /^([>+])\s*(.*)$/s.exec(condition) ?? [];
   // 대괄호와 괄호 안의 글자는 구분자로 보지 않는다.
   const bare = inner.replace(/\[[^\]]*\]/g, "[]").replace(/\([^()]*\)/g, "()");
   const siblings = /^\S+( \+ \S+)*$/.test(bare) && !bare.includes("*");
   if (relation === "" && !/[^,] /.test(bare)) {
-    return () => {
+    return (areas) => {
       const found = new Set<Node>();
-      for (const node of all(inner)) {
+      const inside = areas.flatMap((area) => alternatives(inner).map((part) => `${area} ${part}`)).join(", ");
+      for (const node of all(inside || inner)) {
         for (let up = node.parentElement; up && !found.has(up); up = up.parentElement) found.add(up);
       }
       return found;
@@ -166,22 +176,40 @@ interface Use {
 
 /** `onChange`는 표시를 고친 뒤, 화면이 그려지기 전에 불린다. */
 export function createMarks(onChange: () => void): Marks {
-  if (!web) return { compile: (css) => css, update() {}, dispose() {} };
+  if (!web) return { compile: (css) => css, update() {}, version: () => 0, dispose() {} };
   const { document } = web;
   let enabled = false;
   /** 조건마다 그 조건을 만족하는 요소를 찾는 함수와, 겨누는 요소별 속성 이름과 지금 표시된 요소 */
-  let marks = new Map<string, { find: () => Set<Node>; uses: Map<string, Use> }>();
+  let marks = new Map<string, { find: Find; uses: Map<string, Use> }>();
   const all = (selector: string) => Array.from(document.querySelectorAll(selector));
 
   const fits = (node: Node, { root, own, within }: Target) => {
     if (root || node === document.documentElement) return root && node === document.documentElement;
     return (!own || !!node.matches?.(own)) && (!within || !!node.parentElement?.closest?.(within));
   };
+  let version = 0;
   const refresh = () => {
-    for (const { find, uses } of marks.values()) {
-      const found = Array.from(find());
+    version++;
+    const present = new Map<string, boolean>();
+    const has = (selector: string) => {
+      if (!selector) return true;
+      const known = present.get(selector) ?? document.querySelector(selector) !== null;
+      present.set(selector, known);
+      return known;
+    };
+    for (const [condition, { find, uses }] of marks) {
+      // 겨누는 요소나 그것을 감싼 것이 화면에 없으면 찾을 것도 없다. 첨부나 설정에 쓰는 조건은 거의 늘 이렇다.
+      const possible = ({ target: { root, own, within } }: Use) => root || (has(own) && has(within));
+      const wanted = Array.from(uses.values()).filter(possible);
+      const areas = wanted.map(({ target }) => target.within);
+      const owns = wanted.map(({ target }) => target.own);
+      // 겨누는 요소에 이름표가 있으면 그것들만 직접 물어보는 편이 빠르다.
+      const found =
+        wanted.length === 0 ? []
+        : owns.every(Boolean) ? all(owns.join(", ")).filter((node) => node.matches?.(`:has(${condition})`))
+        : Array.from(find(areas.every(Boolean) ? areas : []));
       for (const use of uses.values()) {
-        const nodes = new Set(found.filter((node) => fits(node, use.target)));
+        const nodes = new Set(possible(use) ? found.filter((node) => fits(node, use.target)) : []);
         for (const node of use.nodes) if (!nodes.has(node)) node.removeAttribute(use.name);
         for (const node of nodes) if (!use.nodes.has(node) && !node.parentElement?.closest?.(EDITOR)) node.setAttribute(use.name, "");
         use.nodes = nodes;
@@ -198,7 +226,7 @@ export function createMarks(onChange: () => void): Marks {
     }
   };
   const relevant = (nodes: ArrayLike<Node>, selector: string) =>
-    Array.from(nodes).some((node) => node.matches?.(selector) || node.querySelector?.(selector));
+    Array.from(nodes).some((node) => !node.matches?.(GHOSTS) && (node.matches?.(selector) || node.querySelector?.(selector)));
   const observer = new web.MutationObserver((changes) => {
     const matters = ({ type, target, addedNodes, removedNodes }: Change) => {
       if (target.closest?.(EDITOR)) return false;
@@ -229,6 +257,7 @@ export function createMarks(onChange: () => void): Marks {
       if (enabled) refresh();
       return compiled;
     },
+    version: () => version,
     update(next) {
       if (enabled === next) return;
       enabled = next;

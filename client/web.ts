@@ -236,8 +236,8 @@ export function createBackdrop(): Backdrop {
   });
   const revealer = createRevealer();
   const motion = createMotion(RAIL_ATTRIBUTE);
-  const modal = createSettingsModal();
-  const touch = createTouch();
+  const modal = createSettingsModal(marks.version);
+  const touch = createTouch(marks.version);
   let railWanted = false;
   const tick = () => {
     sync();
@@ -357,9 +357,9 @@ function css(look: Look, roles: Roles, url: string | null): string {
       `${header} { clip-path: inset(${GAP / 2}px ${GAP / 2}px 0 round ${RADIUS}px); margin-bottom: ${GAP / 2}px; }`,
     );
   }
-  // 배경은 칸보다 뒤에 있어야 하므로 작업 영역의 첫 자식으로 들어간다(`motion.ts`의 leaveBand).
+  // 작업 영역의 맨 끝에 들어가지만(`motion.ts`의 leaveBand) 배경이므로 칸보다 뒤에 그린다.
   const margin = look.tiles ? GAP / 2 : 0;
-  rules.push(`[${BAND}] { position: absolute; z-index: 0; pointer-events: none; inset: ${margin}px calc(var(--my-band-right) + ${margin}px) auto ${margin}px;
+  rules.push(`[${BAND}] { position: absolute; z-index: -1; pointer-events: none; inset: ${margin}px calc(var(--my-band-right) + ${margin}px) auto ${margin}px;
     height: var(--my-band); background: ${sidebarFace}; border-radius: ${look.tiles ? RADIUS : 0}px ${look.tiles ? RADIUS : 0}px 0 0; }`);
   if (hug) rules.push(...hugRules());
   else rules.push(`${canvas} [data-testid="composer-dock-header"] { background-color: ${sidebarFace} !important; }`);

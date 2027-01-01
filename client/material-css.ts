@@ -13,7 +13,8 @@ export const LEVEL2 = "0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px 2px rgba(0, 0, 0,
 export const LEVEL3 = "0 1px 3px rgba(0, 0, 0, 0.3), 0 4px 8px 3px rgba(0, 0, 0, 0.15)";
 /** 설정과 사용량 화면의 카드. touch.ts가 단다. */
 export const CARD_ATTRIBUTE = "data-my-card";
-export const SETTINGS_PANE = ':is([data-testid="settings-detail-pane"], [data-my-page], [data-my-window])';
+const SETTINGS_PANES = ['[data-testid="settings-detail-pane"]', "[data-my-page]", "[data-my-window]"];
+export const SETTINGS_PANE = `:is(${SETTINGS_PANES.join(", ")})`;
 const PLUGIN_ITEM = '[data-testid^="plugin-sidebar-"][role="button"]';
 export const USAGE_DIALOG = '[data-testid="usage-modal-layer"] [role="dialog"]';
 
@@ -158,7 +159,7 @@ export function materialCss(on: string, roles: Roles): string {
     // 탭 줄과 탐색기 머리줄은 바탕의 밝기로 이미 나뉘어 있어 선을 지운다.
     `${at(id("workspace-tabs-row"), id("changes-repository-header"), id("changes-header"))} { --colors-border: transparent; border-color: transparent !important; }`,
     // 우측 사이드바: 탭 줄 아래의 1px 상자, 파일 머리줄 아래, 커밋 목록 위
-    `${at(`${id("workspace-explorer-sidebar")} > :first-child > div > div:last-child:empty`)} { background-color: transparent !important; }`,
+    `${at(`${id("workspace-explorer-sidebar")}:has(> div) > :first-child > div > div:last-child:empty`)} { background-color: transparent !important; }`,
     `${at(id("files-pane-header"), `div:has(> ${id("commits-section-header")})`)} { border-color: transparent !important; }`,
 
     // 스위치: 52×32의 비율을 지키며 39×24로 줄인다. 데스크톱의 촘촘한 줄에 맞춘 크기다.
@@ -172,7 +173,7 @@ export function materialCss(on: string, roles: Roles): string {
     `${at(`[role="switch"][aria-checked="true"] ${track} > div`)} { left: calc(22 * var(--u)); top: calc(2 * var(--u)); width: calc(24 * var(--u)) !important; height: calc(24 * var(--u)) !important; background-color: var(--md-on-primary) !important; }`,
 
     // 설정: 한 판 위에 더 밝은 카드를 얹고, 선은 지운다. 입력칸과 테두리 단추에는 outline을 돌려준다.
-    `${at(id("settings-sidebar"), '[data-my-nav="settings-sidebar"]', SETTINGS_PANE)} { --colors-surface0: var(--md-settings); --colors-surface-sidebar: var(--md-settings);
+    `${at(id("settings-sidebar"), '[data-my-nav="settings-sidebar"]', ...SETTINGS_PANES)} { --colors-surface0: var(--md-settings); --colors-surface-sidebar: var(--md-settings);
       --colors-surface1: var(--md-settings-card); --colors-surface2: var(--md-surface-container-highest); --colors-border: transparent; background-color: var(--md-settings) !important; }`,
     `${at(`${SETTINGS_PANE} [role="button"]`, `${SETTINGS_PANE} div:has(> input)`, `${SETTINGS_PANE} input`, `${SETTINGS_PANE} textarea`)} { --colors-border: var(--md-outline); --colors-surface3: var(--md-secondary-container); }`,
     `${at(`[${CARD_ATTRIBUTE}]`)} { border-radius: 20px !important; }`,
