@@ -34,10 +34,10 @@ const RELEVANT = "[data-testid], [data-my-more], [data-prompt-text], input, svg,
 /** 답변 본문. 받는 동안 복사 단추의 그림이 쉴 새 없이 들고 나지만, 본문의 그림을 찾는 조건은 없다. */
 const ANSWER = '[data-testid="assistant-message"]';
 /**
- * 움직이는 동안만 세워 두는 사본(`motion.ts`, `chat-ghost.ts`, `rail-ghost.ts`). 표시까지 베껴 오므로 다시 볼 것이 없다.
+ * 움직이는 동안만 세워 두는 사본(`motion.ts`, `rail-ghost.ts`). 표시까지 베껴 오므로 다시 볼 것이 없다.
  * 이것이 들고 날 때마다 화면을 뒤지면 움직임 한 번에 서너 번을 헛되이 찾는다.
  */
-const GHOSTS = "[data-my-chat-ghost], [data-my-side-ghost], [data-my-explorer-ghost], [data-my-ghost], [data-my-band]";
+const GHOSTS = "[data-my-side-ghost], [data-my-explorer-ghost], [data-my-ghost], [data-my-band]";
 /** `:has()` 안에 쓰인 속성. 숨은 화면은 `aria-hidden`과 `style`이 함께 바뀌므로 앞의 것만 본다. */
 const ATTRIBUTES = ["data-testid", "aria-hidden", "aria-selected", "data-my-behind", "data-my-backdrop", "data-my-archived", "data-my-pending"];
 
