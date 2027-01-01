@@ -1,5 +1,5 @@
 import { type PluginSurfaceProps, useSettings, useSubscription } from "@getpaseo/plugin/client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { z } from "zod";
 import { type Look, lookStream, preferences } from "../shared/contracts";
 import { useMessages } from "./messages";
@@ -7,12 +7,18 @@ import { previewLook } from "./theme";
 
 export type Values = z.infer<(typeof preferences)["schema"]>;
 
+/** 저장한 값이 화면에 들어오기를 기다려 주는 시간 */
+const RENDER_MS = 1000;
+
 /** 저장한 설정과 지금 모습. 설정 화면과 사이드바에서 여는 화면이 함께 쓴다. */
 export function useAppearance(theme: PluginSurfaceProps["theme"]) {
   const { explain } = useMessages();
   const settings = useSettings(preferences);
   const [problem, setProblem] = useState<string | null>(null);
   const [look, setLook] = useState<Look | null>(null);
+  const latest = useRef(settings);
+  latest.current = settings;
+  const queue = useRef(Promise.resolve());
   useSubscription(lookStream, {}, (event) => {
     setProblem(event.error);
     if (event.look) setLook(event.look);
@@ -22,8 +28,19 @@ export function useAppearance(theme: PluginSurfaceProps["theme"]) {
   if (settings.status !== "ready") {
     return { status: "failed" as const, error: String(settings.error), reset: () => void settings.reset() };
   }
-  const { values, revision, saveError } = settings;
-  const save = (patch: Partial<Values>) => void settings.save({ ...values, ...patch }, revision);
+  const { values, saveError } = settings;
+  /** 앞의 저장이 끝나기 전에 또 저장하면 Paseo가 거절한다. 차례를 기다려 그때의 값에 더한다. */
+  const save = (patch: Partial<Values>) => {
+    queue.current = queue.current.then(async () => {
+      const now = latest.current;
+      if (now.status !== "ready") return;
+      if (!(await now.save({ ...now.values, ...patch }, now.revision))) return;
+      // 저장된 값이 화면에 들어와야 다음 저장이 그 값을 읽는다. 화면을 닫았으면 들어오지 않는다.
+      const until = Date.now() + RENDER_MS;
+      const arrived = () => latest.current.status !== "ready" || latest.current.revision !== now.revision;
+      while (!arrived() && Date.now() < until) await new Promise((done) => setTimeout(done, 10));
+    });
+  };
   const roles = look?.roles[theme.appearance === "light" ? "light" : "dark"];
   /** 고른 항목의 바탕과 글자 */
   const selected = {

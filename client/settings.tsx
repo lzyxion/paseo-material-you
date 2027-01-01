@@ -2,16 +2,15 @@ import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import {
   SettingsAction,
   SettingsCard,
-  SettingsInput,
   SettingsSection,
   SettingsSelect,
   SettingsSwitch,
 } from "@getpaseo/plugin/client/ui";
-import { useState } from "react";
 import { Text } from "react-native";
 import { useAppearance, type Values } from "./appearance";
 import { type Label, useMessages } from "./messages";
 import { SettingsSlider } from "./slider";
+import { TextSetting } from "./text-setting";
 import { Wallpapers } from "./wallpapers";
 
 type Choices = { label: Label; value: string }[];
@@ -42,11 +41,11 @@ const ROTATE_FROM: Choices = [
   { label: "yourWallpapers", value: "library" },
   { label: "randomWallpaper", value: "random" },
 ];
+const URL_PATTERN = /^https?:\/\/[^\s/@]+(\/\S*|\?\S*)?$/i;
+
 export function AppearanceSettings({ theme }: PluginSurfaceProps) {
   const { t, options } = useMessages();
   const settings = useAppearance(theme);
-  const [draftPath, setDraftPath] = useState<string | null>(null);
-  const [draftUrl, setDraftUrl] = useState<string | null>(null);
 
   if (settings.status === "loading") {
     return <Text style={{ color: theme.colors.foregroundMuted }}>{t("loading")}</Text>;
@@ -65,8 +64,6 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
   }
   const { values, save, slider, error } = settings;
   const rotating = values.source === "library" && values.rotateMinutes !== null;
-  const nextUrl = (draftUrl ?? values.randomUrl).trim();
-  const badUrl = nextUrl !== "" && !/^https?:\/\/[^\s/@]+(\/\S*|\?\S*)?$/i.test(nextUrl);
   const usesPath = values.source === "image" || values.source === "file";
 
   return (
@@ -103,20 +100,14 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
             onValueChange={(from) => save({ rotateFrom: from as Values["rotateFrom"] })}
           />
         ) : null}
-        <SettingsInput
+        <TextSetting
+          theme={theme}
           label={t("randomUrl")}
           hint={t("randomUrlHint")}
-          error={badUrl ? t("randomUrlBad") : undefined}
           placeholder="https://picsum.photos/2560/1440"
-          initialValue={values.randomUrl}
-          onChangeText={setDraftUrl}
-        />
-        <SettingsAction
-          label={t("applyUrl")}
-          hint={t("applyUrlHint")}
-          actionLabel={t("save")}
-          disabled={badUrl || nextUrl === values.randomUrl}
-          onPress={() => save({ randomUrl: nextUrl })}
+          value={values.randomUrl}
+          check={(url) => (url === "" || URL_PATTERN.test(url) ? undefined : t("randomUrlBad"))}
+          onSave={(randomUrl) => save({ randomUrl })}
         />
       </Wallpapers>
       <SettingsSection title={t("color")}>
@@ -136,22 +127,15 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
             options={options(SOURCES)}
             onValueChange={(source) => save({ source: source as Values["source"] })}
           />
-          {!usesPath ? null : (
-            <SettingsInput
+          {usesPath ? (
+            <TextSetting
+              theme={theme}
               label={t("path")}
               hint={t("pathHint")}
-              initialValue={values.path}
-              onChangeText={setDraftPath}
+              value={values.path}
+              onSave={(path) => save({ path })}
             />
-          )}
-          {!usesPath ? null : (
-            <SettingsAction
-              label={t("applyPath")}
-              actionLabel={t("save")}
-              disabled={draftPath === null || draftPath.trim() === values.path}
-              onPress={() => save({ path: (draftPath ?? values.path).trim() })}
-            />
-          )}
+          ) : null}
         </SettingsCard>
       </SettingsSection>
       <SettingsSection title={`${t("background")} (${t("desktopAndWeb")})`}>
