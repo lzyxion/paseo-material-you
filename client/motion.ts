@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { CHAT_CARD, CHAT_GHOST, CHAT_OPEN, type ChatEl, chatGhostCss, copyChat } from "./chat-ghost";
 import { ENTER, SHAPE } from "./material-css";
 import { createVars } from "./vars";
 
@@ -20,7 +21,7 @@ interface Motion {
   finished: Promise<unknown>;
   ready: Promise<unknown>;
 }
-interface El {
+interface El extends ChatEl<El> {
   isConnected: boolean;
   offsetLeft: number;
   offsetTop: number;
@@ -29,8 +30,10 @@ interface El {
   offsetParent: El | null;
   parentElement: El | null;
   children: ArrayLike<El>;
+  matches(selector: string): boolean;
   style: { cssText: string };
   scrollTop: number;
+  scrollHeight: number;
   getAttribute(name: string): string | null;
   setAttribute(name: string, value: string): void;
   removeAttribute(name: string): void;
@@ -39,7 +42,7 @@ interface El {
   querySelectorAll(selector: string): ArrayLike<El>;
   closest(selector: string): El | null;
   contains(node: El): boolean;
-  cloneNode(deep: true): El;
+  cloneNode(deep: boolean): El;
   append(child: El): void;
   prepend(child: El): void;
   remove(): void;
@@ -69,7 +72,7 @@ interface MotionGlobals {
     removeEventListener(type: string, listener: (event: Input) => void, capture: true): void;
   };
   matchMedia(query: string): { matches: boolean };
-  getComputedStyle(node: El, pseudoElement?: string): { content: string; width: string; height: string; clipPath: string };
+  getComputedStyle(node: El, pseudoElement?: string): { content: string; width: string; height: string; clipPath: string; borderTopLeftRadius: string; overflowX: string };
   setTimeout(task: () => void, ms: number): number;
   clearTimeout(timer: number): void;
   ResizeObserver: new (callback: () => void) => Observer;
@@ -93,6 +96,8 @@ interface Pane extends Placed {
   top: number;
   /** 가운데에 맞춰진 대화의 왼쪽 끝이 칸에서 떨어진 거리. 대화가 없으면 null */
   inset: number | null;
+  /** 대화의 오른쪽 끝이 칸의 오른쪽 끝에서 떨어진 거리 */
+  gap: number;
   /** 대화의 입력창. 폭이 달라지면 왼쪽 여백도 달라진 것이다. */
   chat: El | null;
   outline: boolean;
@@ -159,6 +164,19 @@ const SCROLLBAR = '[data-testid="workspace-overlay-scrollbar"]';
 /** 대화 왼쪽의 턴 목록. 칸이 좁으면 Paseo가 없애고 대화의 여백도 줄인다. */
 const OUTLINE = '[data-testid="chat-outline-rail"]';
 const EDGES = `${SCROLLBAR}, ${OUTLINE}`;
+const CHAT_SCROLL = '[data-testid="agent-chat-scroll"]';
+const TABS_ROW = '[data-testid="workspace-tabs-row"]';
+/** 대화에서 오른쪽 끝에 붙는 것 */
+const BUBBLE = '[data-testid="user-message"]';
+/** 폭이 바뀐 대화의 옛 글이 흐려지고 새 글이 나타나는 시간 */
+const OLD_TEXT_MS = 100;
+const NEW_TEXT_MS = 170;
+/** 두 줄바꿈이 겹쳐 보이는 시간을 줄이려고 새 글은 조금 늦게 시작한다. */
+const NEW_TEXT_DELAY_MS = 50;
+/** 누른 뒤 이 안에 바뀐 배치는 그 누름 때문으로 본다. */
+const PRESS_MS = 1000;
+/** 좁아질 때 Paseo가 입력창의 안내 글을 짧은 것으로 바꾸기를 기다리는 시간. 그동안 두 줄이 되지 않게 한다. */
+const PROMPT_MS = 60;
 const HANDLES = '[data-testid="workspace-split-resize-handle"]';
 
 /** 막대 아이콘의 가운데(20px)와 펼친 사이드바 아이콘의 가운데(24px)의 차이 */
@@ -212,6 +230,7 @@ export function motionCss(on: string): string {
     `[${GHOST}] { background: color-mix(in srgb, var(--my-surface0, transparent) 90%, transparent); border-radius: ${SHAPE.large}px; }`,
     `[${EXPLORER_GHOST}] { background: var(--colors-surface-sidebar) !important; }`,
     `[${EXPLORER_GHOST}="band"] [data-testid="workspace-tabs-row"] { border-bottom-color: transparent; }`,
+    chatGhostCss,
     `@keyframes material-you-pop { from { opacity: 0; translate: -8px 0; } }`,
     `@keyframes material-you-fade { from { opacity: 0; } }`,
     `${still} { ${on} [data-testid="split-drop-preview"] {
@@ -241,6 +260,10 @@ const same = (a: Rect, b: Rect) =>
   Math.abs(a.w - b.w) < 1 &&
   Math.abs(a.h - b.h) < 1;
 
+/** 흐려지는 사본(`chat-ghost.ts`)을 뺀, 진짜 화면의 요소 */
+const live = (el: El, selector: string) =>
+  Array.from(el.querySelectorAll(selector)).filter((node) => !node.closest(`[${CHAT_GHOST}]`));
+
 function withoutHeader({ el, rect }: Placed): Pane {
   const children = Array.from(el.children);
   const index = children.findIndex(
@@ -249,7 +272,7 @@ function withoutHeader({ el, rect }: Placed): Pane {
   const top = index < 0 ? 0 : (children[index + 1]?.offsetTop ?? 0);
   const chat = place(el.querySelector(COMPOSER));
   const body = place(children[children.length - 1])?.rect ?? null;
-  return { el, top, body, chat: chat && chat.el, outline: el.querySelector(OUTLINE) !== null, inset: chat && chat.rect.x - rect.x, rect: { ...rect, y: rect.y + top, h: rect.h - top } };
+  return { el, top, body, chat: chat && chat.el, outline: live(el, OUTLINE).length > 0, inset: chat && chat.rect.x - rect.x, gap: chat ? rect.x + rect.w - chat.rect.x - chat.rect.w : 0, rect: { ...rect, y: rect.y + top, h: rect.h - top } };
 }
 
 export interface MotionEngine {
@@ -271,7 +294,7 @@ export function createMotion(railAttribute: string): MotionEngine {
   /** 움직이는 칸에게 대화의 여백이 바뀌었음을 알리는 일 */
   let follow: (() => void)[] = [];
   /** 대화마다 칸의 폭에 따라 정해진 여백. 다음에 같은 폭이 될 때 처음부터 그 자리로 움직인다. */
-  type Gutter = { inset: number; outline: boolean };
+  type Gutter = { inset: number; gap: number; outline: boolean };
   const settled = new WeakMap<El, Map<number, Gutter>>();
   /** 턴 목록이 있던 대화가 그 폭에서 갖는 여백. 대화가 달라도 같아서, 처음 여닫는 대화에 쓴다. */
   const outlined = new Map<number, Gutter>();
@@ -282,8 +305,13 @@ export function createMotion(railAttribute: string): MotionEngine {
   };
   /** 탐색기 탭의 폭. 닫히면 Paseo가 폭 0에 맞춰 다시 정하므로, 닫는 단추나 단축키를 누를 때 적어 둔다. */
   let tabWidths: number[] = [];
+  /** 누르던 때의 대화 스크롤 자리. 폭이 바뀌면 브라우저가 바로 고쳐 놓아 옛 자리를 알 수 없다. */
+  let pressed: { at: number; tops: Map<El, number> } | null = null;
   const onPress = ({ key, ctrlKey, metaKey, altKey }: Input) => {
-    if (!last?.explorer || (key && !ctrlKey && !metaKey && !altKey && key !== "Enter" && key !== " ")) return;
+    if (!last || (key && !ctrlKey && !metaKey && !altKey && key !== "Enter" && key !== " ")) return;
+    const chats = [...last.panes.values()].flatMap(({ el, chat }) => (chat ? live(el, CHAT_SCROLL) : []));
+    pressed = { at: Date.now(), tops: new Map(chats.map((el) => [el, el.scrollTop])) };
+    if (!last.explorer) return;
     tabWidths = Array.from(last.explorer.el.querySelector(TABS)?.children ?? [], (tab) => tab.offsetWidth);
   };
 
@@ -351,7 +379,17 @@ export function createMotion(railAttribute: string): MotionEngine {
     const { rect: was, inset: wasInset, body: wasBody } = before;
     const { el, rect: to, top, inset, body: toBody } = pane;
     if (same(was, to) || to.w < 2 || to.h < 2) return;
-    const step = MOVE_MS / STEPS;
+    const children = Array.from(el.children);
+    const body = children[children.length - 1];
+    // 대화는 붙들지 않는다. 입력창은 폭을 이어 가고, 글은 옛 모습에서 새 모습으로 겹쳐 넘긴다.
+    const rewrap = body && pane.chat && wasInset !== null && Math.abs(to.w - was.w) >= 1 && !body.querySelector(".xterm") ? body : null;
+    // 칸이 늘어나 보이기 전에 재야 자리가 맞는다.
+    const ghost = rewrap && ghostOf(rewrap, was.w, delay);
+    const card = rewrap && pane.chat?.children[0]?.children[0]?.children[0];
+    if (card) {
+      card.setAttribute(CHAT_CARD, "");
+      clear.push(() => card.removeAttribute(CHAT_CARD));
+    }
     /** 움직임이 끝난 뒤의 칸은 제자리에 있다. */
     const spot = (index: number) => {
       const e = CURVE[index] ?? 1;
@@ -381,10 +419,10 @@ export function createMotion(railAttribute: string): MotionEngine {
     /** 칸이 움직이기 시작한 뒤로 지난 시간 */
     const elapsed = () =>
       outer.startTime === null ? 0 : Math.max(0, Number(document.timeline.currentTime ?? 0) - outer.startTime - delay);
-    /** 칸과 같은 박자로 `steps`칸 동안 움직인다. 도중에 시작해도 칸과 시각이 맞는다. */
-    const along = (node: El, steps: number, frame: (index: number) => Frame) => {
-      const motion = play(node, Array.from({ length: steps + 1 }, (_, i) => frame(i)), {
-        duration: steps * step,
+    /** 칸과 같은 박자로 움직인다. 도중에 시작해도 칸과 시각이 맞는다. */
+    const along = (node: El, frame: (index: number) => Frame) => {
+      const motion = play(node, CURVE.map((_, i) => frame(i)), {
+        duration: MOVE_MS,
         delay,
         fill: "both",
       });
@@ -392,8 +430,6 @@ export function createMotion(railAttribute: string): MotionEngine {
       return motion;
     };
 
-    const children = Array.from(el.children);
-    const body = children[children.length - 1];
     const isTitle = (child: El) => top > 0 && child.offsetTop < top;
     // 제목이 한 줄과 두 줄 사이에서 바뀌면 그 위의 높이도 달라진다. 안쪽이 칸의 위쪽 끝을 따라가면 대화가 뚝
     // 떨어졌다 올라오므로, 대화는 아래쪽 끝을, 나머지는 위쪽 끝을 옛 자리에서 이어지게 한다.
@@ -401,21 +437,21 @@ export function createMotion(railAttribute: string): MotionEngine {
       !wasBody || !toBody ? null : inset === null ? wasBody.y - toBody.y : wasBody.y + wasBody.h - toBody.y - toBody.h;
     // 좁아질 때 안쪽을 바로 새 폭으로 두면 칸이 줄어드는 동안 대화가 오른쪽 끝에서 떨어져 보인다.
     // 칸이 거의 줄어들 때까지 옛 폭으로 두고 넘치는 만큼만 가린다.
-    let held = steady && to.w < was.w - 1 ? children.filter((child) => !isTitle(child)) : [];
+    let held = !rewrap && steady && to.w < was.w - 1 && body ? [body] : [];
 
-    // 폭이 바뀌면 대화의 줄이 다시 나뉘고, 칸이 좁으면 턴 목록이 없어지면서 여백도 준다. Paseo는 여백을 한 박자
-    // 늦게 바꾸므로, 배치상의 여백(`placed`)이 언제 달라지든 보이는 여백(`path`)은 이어지게 한다.
+    // 칸이 좁으면 턴 목록이 없어지면서 대화의 여백도 준다. Paseo는 여백을 한 박자 늦게 바꾸므로, 그 폭의 여백을 이미
+    // 알면(`known`) 처음부터 그 자리로 움직이고, 모르면 바뀐 때부터 `drift`가 새 자리로 데려간다.
     const width = Math.round(to.w);
     const known = pane.chat && (settled.get(pane.chat)?.get(width) ?? (before.outline ? outlined.get(width) : undefined));
-    let placed = held.length > 0 ? wasInset : inset;
-    let goal = known ? known.inset : inset;
-    let steps = STEPS;
+    /** 움직임을 짤 때의 배치와, 그 움직임이 끝나는 자리 */
+    const drawn = { inset: held.length > 0 ? wasInset : inset, wide: card?.offsetWidth ?? 0 };
+    const goal = { inset: known?.inset ?? drawn.inset ?? 0, gap: known?.gap ?? pane.gap };
     const start = wasInset ?? inset ?? 0;
-    let path = (index: number) => start + ((goal ?? start) - start) * (CURVE[index] ?? 1);
+    const path = (index: number) => start + (goal.inset - start) * (CURVE[index] ?? 1);
     /** 안쪽 내용의 왼쪽 끝을 배치된 자리에서 옮겨 둘 거리. 대화가 없으면 가운데를, 탭 줄과 터미널은 왼쪽을 붙든다. */
     const shift = (child: El, index: number) => {
       if (child !== body || child.querySelector(".xterm")) return 0;
-      if (placed !== null) return path(index) - placed;
+      if (drawn.inset !== null) return path(index) - drawn.inset;
       return held.length > 0 ? 0 : (spot(index).w - to.w) / 2;
     };
 
@@ -423,15 +459,51 @@ export function createMotion(railAttribute: string): MotionEngine {
     const faded = new Map<El, Motion>();
     /** 칸의 끝에 붙여 둔 스크롤바와 턴 목록 */
     let pinned = new Set<El>();
-    /** `inside`를 짤 때의 여백과 안쪽 폭 */
-    let drawn = { inset: placed, w: 0 };
-    let nudges: Motion[] = [];
+    /** 대화와 입력창의 폭. 왼쪽 끝은 `path`를, 오른쪽 끝은 칸을 따라간다. */
+    const column = (i: number) => spot(i).w - (before.gap + (goal.gap - before.gap) * spot(i).e) - path(i);
+    /** 입력창은 판을 가로로 늘이고 안쪽은 되돌린다. 모서리는 늘어난 만큼 미리 줄여 둥글기를 지킨다. */
+    const arrangeComposer = () => {
+      const { wide } = drawn;
+      if (!card || wide < 2) return;
+      const grow = (i: number) => column(i) / wide;
+      const round = Number.parseFloat(web!.getComputedStyle(card).borderTopLeftRadius) || 0;
+      inside.push(
+        along(card, (i) => ({ transformOrigin: "0 0", transform: `scaleX(${grow(i)})` })),
+        along(card, (i) => ({ borderRadius: `${round / grow(i)}px / ${round}px` })),
+      );
+      for (const line of Array.from(card.children)) {
+        inside.push(along(line, (i) => ({ transformOrigin: `${-line.offsetLeft}px 0`, transform: `scaleX(${1 / grow(i)})` })));
+        const end = line.children.length > 1 ? line.children[line.children.length - 1] : null;
+        if (end) inside.push(along(end, (i) => ({ translate: `${column(i) - wide}px 0` })));
+      }
+    };
+    /** 스크롤바는 칸의 오른쪽 끝에, 턴 목록은 왼쪽 끝에 붙어 있어야 한다. 아직 붙이지 않은 것만 맞춘다. */
+    const pin = () => {
+      if (!body) return;
+      const { x, w } = layout(body);
+      for (const node of live(body, EDGES)) {
+        if (pinned.has(node)) continue;
+        pinned.add(node);
+        if (!node.matches(OUTLINE)) {
+          const at = layout(node);
+          if (Math.abs(at.x + at.w - x - w) > 2) continue;
+          inside.push(along(node, (i) => ({ translate: `${spot(i).w - w - shift(body, i)}px 0` })));
+          continue;
+        }
+        inside.push(along(node, (i) => ({ translate: `${-shift(body, i)}px 0` })));
+        const leaving = known?.outline === false;
+        if (faded.has(node) || (!leaving && before.outline)) continue;
+        // 사본에도 들어 있으면 그쪽이 흐려진다.
+        const frames = leaving ? [{ opacity: ghost ? 0 : 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }];
+        faded.set(node, play(node, frames, { duration: HOLD_MS - 45, fill: "both" }));
+      }
+    };
     const arrange = () => {
       const old = inside;
       const slipAt = (i: number) => (drop === null ? 0 : drop * (1 - spot(i).e) - spot(i).y);
       inside = children.map((child) => {
         const title = isTitle(child);
-        return along(child, steps, (i) => {
+        return along(child, (i) => {
           const { x, y, sx, sy } = spot(i);
           const dx = title ? -x : shift(child, i);
           const dy = title && !newTitle ? -y : 0;
@@ -446,91 +518,90 @@ export function createMotion(railAttribute: string): MotionEngine {
         // 대화의 위아래는 본문 상자가 아니라 그 안쪽을 민다. 상자는 제자리에서 제목과 탭 줄로 넘친 만큼을 가린다.
         // 가리는 양(clip-path)을 움직이면 배율이 2배인 화면에서 Chromium이 덜 가려, 글자가 제목 위로 올라온다.
         for (const part of Array.from(body.children)) {
-          inside.push(along(part, steps, (i) => ({ translate: `0 ${slipAt(i)}px` })));
+          inside.push(along(part, (i) => ({ translate: `0 ${slipAt(i)}px` })));
         }
       }
-      if (body) {
-        // 스크롤바는 칸의 오른쪽 끝에, 턴 목록은 왼쪽 끝에 붙어 있어야 한다.
-        const { x, w } = layout(body);
-        pinned = new Set(Array.from(body.querySelectorAll(EDGES)));
-        drawn = { inset: placed, w };
-        for (const bar of Array.from(body.querySelectorAll(SCROLLBAR))) {
-          const at = layout(bar);
-          if (Math.abs(at.x + at.w - x - w) > 2) continue;
-          inside.push(along(bar, steps, (i) => ({ translate: `${spot(i).w - w - shift(body, i)}px 0` })));
-        }
-        for (const outline of Array.from(body.querySelectorAll(OUTLINE))) {
-          inside.push(along(outline, steps, (i) => ({ translate: `${-shift(body, i)}px 0` })));
-          if (faded.has(outline)) continue;
-          const leaving = known?.outline === false;
-          if (leaving || !before.outline) {
-            faded.set(
-              outline,
-              play(outline, leaving ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], {
-                duration: HOLD_MS - 45,
-                fill: "both",
-              }),
-            );
-          }
+      for (const child of children) {
+        // 탭 줄의 오른쪽 단추는 칸의 오른쪽 끝을 따라간다.
+        const row = isTitle(child) || child === body ? null : child.querySelector(TABS_ROW);
+        const end = row && row.children.length > 1 ? row.children[row.children.length - 1] : null;
+        if (end) inside.push(along(end, (i) => ({ translate: `${spot(i).w - to.w}px 0` })));
+      }
+      if (rewrap && pane.chat) {
+        arrangeComposer();
+        const { wide } = drawn;
+        // 대화 상자는 새 폭에서 잘리므로 그 밖으로는 내보내지 않는다.
+        for (const bubble of live(rewrap, BUBBLE)) {
+          inside.push(along(bubble, (i) => ({ translate: `${Math.min(0, column(i) - wide)}px 0` })));
         }
       }
-      for (const motion of [...old, ...nudges]) motion.cancel();
-      nudges = [];
-    };
-    /**
-     * 칸은 메인 스레드가 시작 시각을 알기 전부터 화면에서 움직인다. 그사이 안쪽을 새로 짜면 안쪽만 처음부터
-     * 다시 시작해 글자가 늘어나 보이므로, 달라진 만큼만 옮겨 두고 시작 시각을 안 뒤에 새로 짠다.
-     */
-    const nudge = () => {
-      if (!body) return;
-      const old = nudges;
-      const by = (drawn.inset ?? 0) - (placed ?? 0);
-      const wider = drawn.w - layout(body).w;
-      const still = (node: El, frame: Frame) => play(node, [frame, frame], { duration: MOVE_MS, fill: "both" });
-      nudges = [still(body, { translate: `${by}px 0` })];
-      for (const bar of Array.from(body.querySelectorAll(SCROLLBAR))) {
-        nudges.push(still(bar, { transform: `translateX(${wider - by}px)` }));
+      if (ghost) {
+        inside.push(along(ghost.el, () => ({ translate: `${(drawn.inset ?? 0) - ghost.inset}px 0` })));
+        for (const bubble of Array.from(ghost.el.querySelectorAll(BUBBLE))) {
+          inside.push(along(bubble, (i) => ({ translate: `${column(i) - ghost.wide}px 0` })));
+        }
       }
-      for (const outline of Array.from(body.querySelectorAll(OUTLINE))) {
-        nudges.push(still(outline, { transform: `translateX(${-by}px)`, ...(before.outline ? {} : { opacity: 0 }) }));
-      }
+      pinned = new Set();
+      pin();
       for (const motion of old) motion.cancel();
     };
 
-    /** 지금 보이는 자리에서 배치된 자리로 이어 간다. */
-    const settle = () => {
-      const now = elapsed() / step;
-      const first = path(Math.min(steps, Math.floor(now)));
-      const next = path(Math.min(steps, Math.ceil(now)));
-      const at = first + (next - first) * (now % 1);
-      const last = Math.max(STEPS, Math.ceil(now + LATE_MS / step));
-      goal = placed;
-      steps = last;
-      path = (index) => at + ((goal ?? at) - at) * ease(Math.min(1, Math.max(0, (index - now) / (last - now))));
-      arrange();
-    };
-    const refit = () => {
-      if (outer.startTime === null) nudge();
-      else if (held.length === 0 && !known && placed !== null && goal !== null && Math.abs(goal - placed) >= 1) settle();
-      else arrange();
+    let placed = drawn.inset;
+    /** 대화의 왼쪽 끝과 폭이 `inside`의 움직임에서 벗어난 만큼. `ms` 동안 `from`에서 `to`로 간다. */
+    let slack = { from: { x: 0, w: 0 }, to: { x: 0, w: 0 }, at: 0, ms: 0 };
+    let drifts: Motion[] = [];
+    /**
+     * 달라진 배치를 따로 보정한다. 도는 움직임(`inside`)을 새로 짜면, 메인 스레드가 바쁠 때 안쪽만 처음 모습으로
+     * 한 프레임 그려져 글자가 가로로 늘어나 보인다. `toLayout`이면 배치된 자리까지 데려간다.
+     */
+    const drift = (toLayout: boolean) => {
+      if (!body || placed === null || drawn.inset === null) return;
+      const old = drifts;
+      const now = Date.now();
+      const done = slack.ms > 0 ? ease(Math.min(1, (now - slack.at) / slack.ms)) : 1;
+      const from = {
+        x: slack.from.x + (slack.to.x - slack.from.x) * done,
+        w: slack.from.w + (slack.to.w - slack.from.w) * done,
+      };
+      const wide = card?.offsetWidth ?? 0;
+      const ended = known ? to.w - goal.gap - goal.inset : drawn.wide;
+      const target = toLayout ? { x: placed - goal.inset, w: wide - ended } : { x: 0, w: 0 };
+      const ms = Math.max(MOVE_MS - elapsed(), LATE_MS);
+      slack = { from, to: target, at: now, ms };
+      const moved = placed - drawn.inset;
+      const x = (e: number) => from.x + (target.x - from.x) * e - moved;
+      const w = (e: number) => drawn.wide + from.w + (target.w - from.w) * e;
+      const slide = (node: El, frame: (e: number) => Frame) => drifts.push(play(node, CURVE.map(frame), { duration: ms, fill: "both" }));
+      drifts = [];
+      for (const part of Array.from(body.children)) slide(part, (e) => ({ transform: `translateX(${x(e)}px)` }));
+      for (const node of [...live(body, EDGES), ...(ghost ? [ghost.el] : [])]) slide(node, (e) => ({ transform: `translateX(${-x(e)}px)` }));
+      if (card && wide > 1) {
+        slide(card, (e) => ({ scale: `${w(e) / wide} 1` }));
+        for (const line of Array.from(card.children)) {
+          slide(line, (e) => ({ scale: `${wide / w(e)} 1` }));
+          const end = line.children.length > 1 ? line.children[line.children.length - 1] : null;
+          if (end) slide(end, (e) => ({ transform: `translateX(${w(e) - wide}px)` }));
+        }
+      }
+      for (const motion of old) motion.cancel();
     };
     const measure = () => {
       const chat = place(el.querySelector(COMPOSER));
       return chat && chat.rect.x - to.x;
     };
-    const check = () => {
+    const onLayout = () => {
       const next = measure();
-      if (next === null || placed === null || Math.abs(next - placed) < 1) return false;
+      if (next === null || placed === null || Math.abs(next - placed) < 1) return;
       placed = next;
-      refit();
-      return true;
+      drift(!known);
     };
-    const onLayout = () => void check();
     follow.push(onLayout);
 
     // 턴 목록은 여백보다 늦게 붙는다.
     const added = new web!.MutationObserver(() => {
-      if (body && Array.from(body.querySelectorAll(EDGES)).some((node) => !pinned.has(node))) refit();
+      if (!body || live(body, EDGES).every((node) => pinned.has(node))) return;
+      pin();
+      if (drifts.length > 0) drift(!known);
     });
     if (body) added.observe(body, { childList: true, subtree: true });
 
@@ -539,6 +610,14 @@ export function createMotion(railAttribute: string): MotionEngine {
       held = [];
     };
     const timers: number[] = [];
+    const line = card && to.w < was.w ? card.children[0] : null;
+    if (card && line && ghost) {
+      const release = () => line.removeAttribute(HOLD);
+      vars.set(line, "--my-hold", `${line.offsetWidth + ghost.wide - card.offsetWidth}px`);
+      line.setAttribute(HOLD, "");
+      timers.push(web!.setTimeout(release, PROMPT_MS + delay));
+      clear.push(release);
+    }
     if (held.length > 0) {
       for (const child of held) {
         vars.set(child, "--my-hold", `${was.w}px`);
@@ -549,34 +628,32 @@ export function createMotion(railAttribute: string): MotionEngine {
           free();
           // 붙들고 있는 동안 잰 값이 다음 움직임의 시작점으로 남지 않게 한다.
           if (last) last = snapshot();
-          if (!check()) refit();
+          arrange();
         }, HOLD_MS + delay),
       );
     }
     arrange();
-    outer.ready.then(
-      () => {
-        if (nudges.length > 0) refit();
-      },
-      () => {},
-    );
     const finish = () => {
-      const left = steps * step - elapsed();
+      const left = Math.max(MOVE_MS - elapsed(), slack.at + slack.ms - Date.now());
       if (left > 1) {
         timers.push(web!.setTimeout(finish, left + 1));
         return;
       }
-      if (placed !== null && goal !== null && Math.abs(goal - placed) >= 1) {
-        settle();
+      // 알던 여백과 다르게 놓였으면 그 자리까지 마저 옮긴다.
+      if (known && placed !== null && Math.abs(placed - goal.inset - slack.to.x) >= 1) {
+        drift(true);
         finish();
         return;
       }
-      for (const motion of [...inside, ...faded.values()]) motion.cancel();
+      for (const motion of [...inside, ...drifts, ...faded.values()]) motion.cancel();
+      ghost?.close();
+      card?.removeAttribute(CHAT_CARD);
       added.disconnect();
       follow = follow.filter((task) => task !== onLayout);
       if (pane.chat && placed !== null) {
         const byWidth = settled.get(pane.chat) ?? new Map<number, Gutter>();
-        const gutter = { inset: placed, outline: el.querySelector(OUTLINE) !== null };
+        const chat = place(pane.chat)?.rect;
+        const gutter = { inset: placed, gap: chat ? to.x + to.w - chat.x - chat.w : pane.gap, outline: live(el, OUTLINE).length > 0 };
         byWidth.set(width, gutter);
         if (before.outline) outlined.set(width, gutter);
         settled.set(pane.chat, byWidth);
@@ -588,6 +665,42 @@ export function createMotion(railAttribute: string): MotionEngine {
       added.disconnect();
       free();
     });
+  }
+
+  /** 폭이 바뀌기 전의 대화를 사본으로 세워 흐리고, 새 대화는 그 밑에서 나타나게 한다. */
+  function ghostOf(body: El, wide: number, delay: number): { el: El; inset: number; wide: number; close(): void } | null {
+    const scroll = live(body, CHAT_SCROLL).find((el) => el.offsetHeight > 0);
+    const parent = scroll?.parentElement;
+    if (!scroll || !parent) return null;
+    const open: El[] = [];
+    const close = () => {
+      for (const box of open.splice(0)) box.removeAttribute(CHAT_OPEN);
+    };
+    clear.push(close);
+    for (let el: El | null = parent; el && el !== body; el = el.parentElement) {
+      if (web!.getComputedStyle(el).overflowX === "visible") continue;
+      el.setAttribute(CHAT_OPEN, "");
+      open.push(el);
+    }
+    // 배치는 이미 새 폭이다. 잠깐 옛 폭으로 되돌려 그때의 모습을 잰다. 화면에는 그려지지 않는다.
+    const now = scroll.scrollTop;
+    const atEnd = scroll.scrollHeight - scroll.offsetHeight - now < 2;
+    vars.set(body, "--my-hold", `${wide}px`);
+    body.setAttribute(HOLD, "");
+    const chat = place(body.querySelector(COMPOSER));
+    const inset = chat ? chat.rect.x - layout(body).x : 0;
+    const width = chat?.rect.w ?? wide;
+    const end = scroll.scrollHeight - scroll.offsetHeight;
+    const old = pressed && Date.now() - pressed.at < PRESS_MS ? pressed.tops.get(scroll) : undefined;
+    const was = atEnd ? end : Math.min(old ?? scroll.scrollTop, end);
+    const el = copyChat(() => document.createElement("div"), scroll, parent, live(body, OUTLINE)[0] ?? null, was - scroll.scrollTop);
+    body.removeAttribute(HOLD);
+    if (scroll.scrollTop !== now) scroll.scrollTop = now;
+    const done = () => el.remove();
+    clear.push(done);
+    play(el, [{ opacity: 1 }, { opacity: 0 }], { duration: OLD_TEXT_MS, delay, fill: "both" }).finished.then(done, done);
+    play(scroll, [{ opacity: 0 }, { opacity: 1 }], { duration: NEW_TEXT_MS, delay: delay + NEW_TEXT_DELAY_MS, easing: "ease-out", fill: "backwards" });
+    return { el, inset, wide: width, close };
   }
 
   /** 제목은 왼쪽 끝을, 오른쪽 단추들은 오른쪽 끝을 따라간다. */
