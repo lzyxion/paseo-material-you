@@ -7,7 +7,7 @@ import { createMarks } from "./marks";
 import { materialCss, SHAPE } from "./material-css";
 import { mediaCss } from "./media-css";
 import { createSettingsModal, modalCss } from "./modal";
-import { BAND, createMotion, motionCss } from "./motion";
+import { BAND, createMotion, motionCss, ROOF } from "./motion";
 import { railGhostCss } from "./rail-ghost";
 import { createRail } from "./rail";
 import { RAIL_ATTRIBUTE, railCss } from "./rail-css";
@@ -51,10 +51,8 @@ const ATTRIBUTE = "data-material-you";
 const CACHE_KEY = "material-you:look";
 const GAP = 8;
 const RADIUS = SHAPE.large;
-/** Paseo 제목 줄의 높이 */
-const TITLE = 36;
-/** 감싸기에서 아래쪽과, 사이드바가 없는 오른쪽에 두르는 테두리 두께 */
-const RIM = 3;
+/** 작업 영역 위쪽의 높이: 한 줄 제목, 칸 밖에 나온 두 줄 제목, 아래쪽과 오른쪽에도 두르는 테두리 */
+const { title: TITLE, tall: TALL, rim: RIM } = ROOF;
 /** 새 색이 화면에 칠해지기를 기다려 주는 시간. 이 안에는 꾸밈을 거두지 않는다. */
 const SETTLE_MS = 1000;
 
@@ -395,11 +393,11 @@ function css(look: Look, roles: Roles, url: string | null): string {
    * 제목 줄이 없으면 위쪽에도 `top`만큼의 테두리를 두른다.
    * 움직이는 동안 가로로 줄어들어도 창 끝이 비지 않게, 창 끝 쪽은 넉넉히 남긴다. 사이드바 쪽은 1px씩 겹친다.
    * 폭을 끌어 조절하면 경계가 소수점 자리에 놓여, 딱 맞추면 실선이 비친다. */
-  function holeFrame(right: number, top = TITLE): string {
+  function holeFrame(right: number, top: number = TITLE): string {
     // 곡선은 안쪽 칸의 모서리와 중심이 같아야 틈이 고르다.
     const curve = RADIUS + (look.tiles ? GAP : 0);
     return `content: ""; position: absolute; inset: ${top}px ${right}px ${RIM}px 0; pointer-events: none;
-      clip-path: inset(${top === TITLE ? 0 : -top}px ${right > 0 ? -curve : -1}px ${-RIM}px -1px); border-radius: ${curve}px;
+      clip-path: inset(${top === RIM ? -RIM : 0}px ${right > 0 ? -curve : -1}px ${-RIM}px -1px); border-radius: ${curve}px;
       box-shadow: 0 0 0 ${curve}px ${sidebarFace};`;
   }
 
@@ -413,7 +411,11 @@ function css(look: Look, roles: Roles, url: string | null): string {
     const docked = `${canvas}:has(${panel})`;
     /** 탐색기가 열렸을 때 그 왼쪽에 남는 작업 영역 */
     const center = `${canvas} :has(+ * ${panel})`;
-    const narrow = `${canvas}:has([data-testid="compact-header-bar-groups"])`;
+    const tallTitle = '[data-testid="compact-header-bar-groups"]';
+    /** 칸을 나누거나 한 칸을 최대화하면 두 줄 제목이 칸 밖에 나온다. */
+    const looseTitle = `${tallTitle}:not([data-testid^="workspace-pane-"] *)`;
+    const narrow = `${canvas}:has(${tallTitle})`;
+    const roofed = `${narrow}:has(${looseTitle})`;
     // 칸이 하나면 제목 줄이 칸 안에 있다. 그때는 칸의 판을 제목 줄 아래에서 시작하게 따로 그린다.
     const titledPane = `${pane}:has(${title})`;
     // 플러그인 화면과 예약처럼 작업 영역을 통째로 쓰는 화면. 설정은 따로 꾸민다.
@@ -426,8 +428,8 @@ function css(look: Look, roles: Roles, url: string | null): string {
       `${canvas}:has(${title})::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto -1px; height: ${TITLE}px; background: ${sidebarFace}; }`,
       `${canvas}:has(${title})::after { ${holeFrame(RIM)} }`,
       // 위로 빠지는 동안 아래쪽 그림자가 창 안으로 올라오지 않게 창 밖까지 늘려 둔다.
-      `${canvas} > [${BAND}] { inset: ${TITLE}px var(--my-band-right) ${-2 * (TITLE + edge)}px 0; height: auto; background: none;
-        border-radius: ${curve}px ${curve}px 0 0; box-shadow: 0 0 0 ${TITLE + edge}px ${sidebarFace}; }`,
+      `${canvas} > [${BAND}] { inset: var(--my-band-top) var(--my-band-right) ${-2 * (TALL + edge)}px 0; height: auto; background: none;
+        border-radius: ${curve}px ${curve}px 0 0; box-shadow: 0 0 0 ${TALL + edge}px ${sidebarFace}; }`,
       `${canvas} ${title} { background-color: transparent !important; clip-path: none; }`,
       `${canvas} ${title} [data-testid="screen-header-row"] { border-bottom-color: transparent; }`,
 
@@ -437,9 +439,9 @@ function css(look: Look, roles: Roles, url: string | null): string {
       // 이 상자가 스크롤 상자일 수도 있어 overflow로 자르면 스크롤이 막힌다.
       `${page} > ${title} + div { margin: 0 ${RIM}px ${RIM}px 0; border-radius: ${curve}px; clip-path: inset(0 round ${curve}px); background-color: var(--colors-surface0); }`,
 
-      // 작업 영역이 아주 좁으면 Paseo가 두 줄짜리 제목을 쓴다. 칸 밖에 나온 때는 배경이 없으므로 판을 깔아 준다.
-      `${canvas} :has([data-testid="compact-header-bar-groups"]):has(+ * [data-testid="split-group-child"]) {
-        background: ${sidebarFace}; border-radius: ${tile}px; margin: ${edge}px; }`,
+      // 작업 영역이 아주 좁으면 Paseo가 두 줄짜리 제목을 쓴다. 칸 밖에 나온 때는 그 아래를 칸 사이만큼 띄운다.
+      `${canvas} :has(${looseTitle}):has(+ * [data-testid^="workspace-pane-"]) {
+        margin: 0 ${edge}px ${edge}px; }`,
 
       `${titledPane} { isolation: isolate; margin-top: 0; background-color: transparent !important; box-shadow: none; border-radius: 0 0 ${tile}px ${tile}px; }`,
       `${titledPane} ${title} { margin-bottom: ${2 * edge}px; }`,
@@ -459,6 +461,14 @@ function css(look: Look, roles: Roles, url: string | null): string {
       `${narrow}:has(${panel})::after { content: none; }`,
       `${narrow}:has(${panel}) :has(+ * ${panel}) { padding: ${RIM + edge}px ${edge}px; }`,
       `${narrow}:has(${panel}) :has(+ * ${panel})::after { ${holeFrame(0, RIM)} }`,
+      // 칸 밖에 나온 두 줄 제목은 한 줄 제목처럼 사이드바와 이어진 띠 위에 놓는다.
+      `${roofed} { padding: 0 ${RIM + edge}px ${RIM + edge}px ${edge}px; }`,
+      `${roofed}::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto -1px; height: ${TALL}px; background: ${sidebarFace}; }`,
+      `${roofed}::after { ${holeFrame(RIM, TALL)} }`,
+      `${roofed}:has(${panel}) { padding: 0; }`,
+      `${roofed}:has(${panel})::after { content: none; }`,
+      `${roofed}:has(${panel}) :has(+ * ${panel}) { padding: 0 ${edge}px ${RIM + edge}px; }`,
+      `${roofed}:has(${panel}) :has(+ * ${panel})::after { ${holeFrame(0, TALL)} }`,
       `${explorer} { clip-path: none; background: ${sidebarFace} !important; }`,
       `${canvas}:has(${title}) ${panel} { background: linear-gradient(transparent ${TITLE}px, ${sidebarFace} ${TITLE}px) !important; }`,
       `${canvas}:has(${title}) ${panel} [data-testid="workspace-explorer-sidebar"] > :first-child [data-testid="workspace-tabs-row"] { border-bottom-color: transparent; }`,

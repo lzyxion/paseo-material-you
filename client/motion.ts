@@ -105,6 +105,8 @@ interface Snapshot {
   canvas: Placed;
   panes: Map<string, Pane>;
   header: Placed | null;
+  /** `ROOF` 가운데 지금 높이 */
+  roof: number;
   side: Placed | null;
   explorer: Placed | null;
 }
@@ -119,6 +121,8 @@ const EXPLORER_GHOST = "data-my-explorer-ghost";
 const EXPLORER = '[data-testid="file-explorer-panel"]';
 /** 한 줄 제목이 없어질 때 그 바탕 대신 세우는 띠. 모양은 배치마다 달라 `web.ts`가 정한다. */
 export const BAND = "data-my-band";
+/** 작업 영역 위쪽에 놓이는 것의 높이: 한 줄 제목, 칸을 나눴을 때 칸 밖에 나온 두 줄 제목, 테두리뿐일 때 */
+export const ROOF = { title: 36, tall: 64, rim: 3 } as const;
 const TABS = '[data-testid="workspace-tabs-scroll"]';
 /** WebGL로 그린 화면은 복제하면 비어 있다. */
 const TERMINAL_CANVAS = ".xterm canvas";
@@ -149,6 +153,7 @@ const SLOT = '[data-testid="leading-region-slot"]';
 const PANE = '[data-testid="split-group-child"] [data-testid^="workspace-pane-"]';
 const HEADER_ID = "composer-dock-header";
 const HEADER = `[data-testid="${HEADER_ID}"]`;
+const TALL_HEADER = '[data-testid="compact-header-bar-groups"]';
 const COMPOSER = '[data-testid="message-input-root"]';
 const SCROLLBAR = '[data-testid="workspace-overlay-scrollbar"]';
 /** 대화 왼쪽의 턴 목록. 칸이 좁으면 Paseo가 없애고 대화의 여백도 줄인다. */
@@ -293,6 +298,7 @@ export function createMotion(railAttribute: string): MotionEngine {
       if (item) panes.set(el.getAttribute("data-testid") ?? "", withoutHeader(item));
     }
     const header = Array.from(canvas.el.querySelectorAll(HEADER)).find((el) => el.offsetHeight > 0);
+    const tall = Array.from(canvas.el.querySelectorAll(TALL_HEADER)).some((el) => el.offsetHeight > 0 && !el.closest(PANE));
     const side = place(document.querySelector(`${SHELL} [data-testid="agent-list-panel"]`));
     const explorer = place(
       Array.from(document.querySelectorAll(`${SHELL} ${EXPLORER}`)).find(
@@ -305,6 +311,7 @@ export function createMotion(railAttribute: string): MotionEngine {
       canvas,
       panes,
       header: place(header),
+      roof: header ? ROOF.title : tall ? ROOF.tall : ROOF.rim,
       side,
       explorer,
     };
@@ -628,7 +635,7 @@ export function createMotion(railAttribute: string): MotionEngine {
 
   /**
    * 제목 줄의 바탕과 둥근 구멍. 왼쪽 끝은 사이드바를, 오른쪽 끝은 탐색기를 따라가게 늘인다.
-   * `drop`은 한 줄 제목이 새로 생기면서 작업 영역이 내려간 만큼이다. 바탕도 그만큼 위에서 내려온다.
+   * `drop`은 제목 줄이 생기거나 높아지면서 작업 영역이 내려간 만큼이다. 바탕은 그만큼 낮은 데서 자라난다.
    * 구멍은 탐색기가 있으면 작업 영역 안쪽의 상자에 그려지므로 칸에서 거슬러 올라가며 찾는다.
    */
   function moveFrame({ canvas, panes }: Snapshot, left: number, right: number, drop: number) {
@@ -649,8 +656,8 @@ export function createMotion(railAttribute: string): MotionEngine {
             const start = left * (1 - e) - (band ? 2 : 0);
             const end = band ? 0 : right * (1 - e);
             const up = drop * (1 - e);
-            const scale = `scale(${(wide + end - start) / wide}, ${band ? 1 : (tall + up) / tall})`;
-            return { transformOrigin: "0 0", transform: `translate(${start}px, ${-up}px) ${scale}` };
+            const scale = `scale(${(wide + end - start) / wide}, ${(band ? tall - up : tall + up) / tall})`;
+            return { transformOrigin: "0 0", transform: `translate(${start}px, ${band ? 0 : -up}px) ${scale}` };
           }),
           { duration: MOVE_MS, pseudoElement },
         );
@@ -659,12 +666,12 @@ export function createMotion(railAttribute: string): MotionEngine {
   }
 
   /** 한 줄 제목이 두 줄로 바뀌면 그 바탕이 바로 없어져 배경이 드러난다. 본문의 위쪽 끝을 따라 위로 빠지게 한다. */
-  function leaveBand({ canvas, explorer }: Snapshot, left: number, right: number, rise: number) {
+  function leaveBand({ canvas, explorer }: Snapshot, left: number, right: number, rise: number, roof: number) {
     const band = document.createElement("div");
     const side = explorer?.rect.w ?? 0;
     const wide = canvas.rect.w - side;
     band.setAttribute(BAND, "");
-    band.style.cssText = `--my-band: ${rise}px; --my-band-right: ${side}px;`;
+    band.style.cssText = `--my-band: ${rise}px; --my-band-right: ${side}px; --my-band-top: ${roof}px;`;
     canvas.el.prepend(band);
     const motion = play(
       band,
@@ -791,8 +798,10 @@ export function createMotion(railAttribute: string): MotionEngine {
     // 작업 영역이 좁아지면 Paseo는 한 줄 제목을 칸 안의 두 줄 제목으로 바꾸고, 본문이 그 자리까지 올라온다.
     const top = ({ panes }: Snapshot) => Math.min(...[...panes.values()].map(({ rect }) => rect.y));
     const drop = known ? top(now) - top(before) : 0;
-    if (Math.abs(left) >= 1 || Math.abs(right) >= 1 || (now.header && !before.header)) moveFrame(now, left, right, now.header && !before.header ? Math.max(0, drop) : 0);
-    if (before.header && !now.header && drop <= -1) leaveBand(now, left, right, -drop);
+    const roofed = now.roof !== ROOF.rim;
+    const grown = known && roofed ? now.roof - before.roof : 0;
+    if (Math.abs(left) >= 1 || Math.abs(right) >= 1 || grown !== 0) moveFrame(now, left, right, grown);
+    if (!roofed && before.roof !== ROOF.rim && drop <= -1) leaveBand(now, left, right, -drop, before.roof);
     if (now.explorer && !before.explorer) {
       const { el, rect } = now.explorer;
       play(el, CURVE.map((e) => ({ translate: `${rect.w * (1 - e)}px 0` })), { duration: MOVE_MS });
@@ -816,7 +825,7 @@ export function createMotion(railAttribute: string): MotionEngine {
         return [id, { ...pane, rect: raise(pane.rect, by), body }];
       }),
     );
-    return { ...now, header: before.header, panes };
+    return { ...now, header: before.header, roof: before.roof, panes };
   }
 
   let delay = 0;
