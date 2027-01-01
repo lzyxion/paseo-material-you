@@ -294,15 +294,27 @@ function css(look: Look, roles: Roles, url: string | null): string {
     // 사진이 없으면 칸 사이로 사이드바와 같은 바탕이 보여야 칸이 떠 보인다.
     rules.push(`${canvas}, ${canvas} :has([data-testid="split-group-child"]) { background-color: ${sidebarFace} !important; }`);
   }
+  // 경계를 끌 때의 표시. 끝에서 끝까지 이어진 선은 제목 줄과 둥근 모서리를 가로지르므로 가운데의 짧은 손잡이로 바꾼다.
+  const split = `${shell} [data-testid="workspace-split-resize-handle"]`;
+  const grip = '[data-testid="workspace-split-resize-handle-highlight"]';
+  // 타일이면 경계 자리를 1px 당겨 두었으므로 틈의 가운데가 1px 뒤에 있다.
+  const middle = look.tiles ? 1 : 2;
+  rules.push(
+    ...["left-sidebar", "workspace-explorer-sidebar"].map(
+      (name) => `${shell} [data-testid="${name}-resize-handle-highlight"] { top: calc(50% - 24px); bottom: auto; width: 4px; height: 48px; border-radius: 2px; }`,
+    ),
+    // 칸 사이에는 사진이 비치므로 손잡이를 불투명하게 칠하고 둘레에 판을 깐다.
+    `${split} ${grip} { inset: auto; border-radius: 2px; transition: opacity 120ms ease-out;
+      background-color: color-mix(in srgb, var(--colors-foreground) 45%, var(--colors-surface-sidebar)) !important; box-shadow: 0 0 0 2px ${sidebarFace}; }`,
+    `${split} > [aria-orientation="vertical"] > ${grip} { left: calc(50% - ${middle}px); top: calc(50% - 24px); width: 4px; height: 48px; }`,
+    `${split} > [aria-orientation="horizontal"] > ${grip} { top: calc(50% - ${middle}px); left: calc(50% - 24px); width: 48px; height: 4px; }`,
+    `${split} > :is(:hover, :active) > ${grip} { opacity: 1 !important; }`,
+  );
   if (look.tiles) {
     rules.push(
       `${pane} { margin: ${GAP / 2}px; border-radius: ${RADIUS}px; overflow: hidden; ${ring("")} }`,
       // 간격이 칸을 나누므로 그 가운데의 구분선은 지운다. 끌어서 크기를 바꾸는 자리는 그대로 남는다.
       // 구분선의 1px은 당겨 없앤다. 가로로 나눴는지 세로로 나눴는지에 따라 한쪽 여백만 효과가 있다.
-      // 경계를 끌 때의 표시. 위아래로 이어진 선은 제목 줄과 둥근 모서리를 가로지르므로 가운데의 짧은 손잡이로 바꾼다.
-      ...["left-sidebar", "workspace-explorer-sidebar"].map(
-        (name) => `${shell} [data-testid="${name}-resize-handle-highlight"] { top: calc(50% - 24px); bottom: auto; width: 4px; height: 48px; border-radius: 2px; }`,
-      ),
       `${shell} [data-testid="workspace-split-resize-handle"] { margin: -1px 0 0 -1px; background-color: transparent !important; }`,
       // 폭이 고정된 곳은 여백 대신 잘라내어 배치를 건드리지 않는다.
       `${sidebar}, ${explorer} { clip-path: inset(${GAP / 2}px round ${RADIUS}px); }`,
