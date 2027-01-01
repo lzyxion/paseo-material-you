@@ -87,11 +87,12 @@ export function materialCss(on: string, roles: Roles): string {
     // 메뉴와 대화창: 테두리 대신 바탕의 밝기로 띄운다.
     `${menus} { --colors-surface0: var(--md-surface-container); --colors-surface1: var(--md-surface-container);
       background-color: var(--md-surface-container) !important; border-color: transparent !important;
-      border-radius: ${SHAPE.large}px !important; box-shadow: ${LEVEL2} !important; }`,
-    `${at("[data-menu-item]")} { border-radius: ${SHAPE.medium}px !important; }`,
-    `${at(`${id("combobox-desktop-container")} [role="option"]`)} { margin-inline: 4px; border-radius: ${SHAPE.medium}px !important; }`,
+      border-radius: ${SHAPE.large + 4}px !important; box-shadow: ${LEVEL2} !important; }`,
+    // 고른 줄은 사이드바의 줄과 같은 곡선으로 둔다. 창은 여백 4px만큼 더 둥글어야 두 곡선이 나란하다.
+    `${at("[data-menu-item]")} { border-radius: ${SHAPE.large}px !important; }`,
+    `${at(`${id("combobox-desktop-container")} [role="option"]`)} { margin-inline: 4px; border-radius: ${SHAPE.large}px !important; }`,
     // 좁은 창의 탭 목록은 줄에 역할이 없고, 줄과 그 안의 누르는 자리가 바탕을 따로 칠한다.
-    `${at(`${id("combobox-desktop-container")} [data-combobox-option-index] > div`, `${id("combobox-desktop-container")} [data-combobox-option-index] > div > [tabindex]`)} { border-radius: ${SHAPE.medium}px !important; }`,
+    `${at(`${id("combobox-desktop-container")} [data-combobox-option-index] > div`, `${id("combobox-desktop-container")} [data-combobox-option-index] > div > [tabindex]`)} { border-radius: ${SHAPE.large}px !important; }`,
     `${dialogs} { --colors-surface0: var(--md-surface-container-high); --colors-surface1: var(--md-surface-container-high);
       background-color: var(--md-surface-container-high) !important; border-color: transparent !important;
       border-radius: ${SHAPE.extraLarge}px !important; box-shadow: ${LEVEL3} !important; }`,
