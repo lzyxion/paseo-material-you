@@ -4,11 +4,13 @@
 
 [English](OVERVIEW.md)
 
-![다크 모드의 작업 화면](assets/workspace.png)
+![다크 모드의 대화 화면. 오른쪽에는 캐릭터와 고양이가 볼을 맞대고 있습니다.](assets/workspace.png)
 
-| 라이트 모드와 아이콘 막대 | 테마 화면 |
+![벚꽃 배경의 라이트 모드에서 아이콘 막대와 두 칸으로 나눈 작업 화면](assets/light.png)
+
+| 월페이퍼와 색상 설정 | 작업 화면 위에 뜨는 설정 창 |
 | --- | --- |
-| ![라이트 모드와 아이콘 막대](assets/light.png) | ![테마 화면](assets/theme.png) |
+| ![Material You에서 월페이퍼와 색상, 배경 효과를 고르는 화면](assets/theme.png) | ![Paseo 설정 창에서 Material You를 선택한 모습](assets/settings.png) |
 
 - **동적 색상**: 월페이퍼의 대표색 하나로 라이트와 다크 팔레트를 만듭니다.
 - **월페이퍼**: 이미지를 등록하거나 랜덤으로 받아 배경에 깔고, 정한 시간마다 자동으로 바꿉니다.
