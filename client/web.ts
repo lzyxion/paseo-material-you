@@ -5,6 +5,7 @@ import { chatCss } from "./chat-css";
 import { loaderCss } from "./loader-css";
 import { createMarks } from "./marks";
 import { materialCss, SHAPE } from "./material-css";
+import { mediaCss } from "./media-css";
 import { createSettingsModal, modalCss } from "./modal";
 import { BAND, createMotion, motionCss } from "./motion";
 import { railGhostCss } from "./rail-ghost";
@@ -318,7 +319,7 @@ function css(look: Look, roles: Roles, url: string | null): string {
     height: var(--my-band); background: ${sidebarFace}; border-radius: ${look.tiles ? RADIUS : 0}px ${look.tiles ? RADIUS : 0}px 0 0; }`);
   if (hug) rules.push(...hugRules());
   else rules.push(`${canvas} [data-testid="composer-dock-header"] { background-color: ${sidebarFace} !important; }`);
-  rules.push(usageCss(on), chatCss(on), loaderCss(on));
+  rules.push(usageCss(on), chatCss(on), loaderCss(on), mediaCss(on, roles));
   if (look.rail) rules.push(railCss(on), railTipsCss(on), railGhostCss);
   rules.push(motionCss(on), modalCss(on));
   return rules.join("\n");
