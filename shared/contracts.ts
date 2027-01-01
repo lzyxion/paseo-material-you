@@ -20,7 +20,6 @@ export const preferences = defineSettings({
     /** 랜덤 이미지를 받을 주소. 비어 있으면 기본 서비스를 쓴다 */
     randomUrl: z.string().max(2000).default(""),
     mode: z.enum(["auto", "light", "dark"]).default("auto"),
-    wallpaper: z.boolean().default(true),
     tiles: z.boolean().default(true),
     /** hug: 창 가장자리에 붙어 작업 영역을 곡선으로 감싼다, tile: 떠 있는 타일 */
     sidebar: z.enum(["hug", "tile"]).default("hug"),
@@ -79,7 +78,7 @@ export const lookSchema = z.object({
   light: colorsSchema,
   dark: colorsSchema,
   roles: z.object({ light: rolesSchema, dark: rolesSchema }),
-  /** 배경 사진의 식별자. 사진이 없거나 꺼져 있으면 null */
+  /** 배경 사진의 식별자. 사진이 없으면 null */
   wallpaper: z.string().nullable(),
   /** 지금 쓰는 등록한 월페이퍼. 자동으로 바뀌면 설정의 값과 다를 수 있다 */
   libraryId: z.string().nullable().default(null),

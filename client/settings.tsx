@@ -140,35 +140,16 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
       </SettingsSection>
       <SettingsSection title={`${t("background")} (${t("desktopAndWeb")})`}>
         <SettingsCard>
-          <SettingsSwitch
-            label={t("picture")}
-            hint={t("pictureHint")}
-            value={values.wallpaper}
-            onValueChange={(wallpaper) => save({ wallpaper })}
+          <SettingsSlider
+            {...slider("opacity")}
+            label={t("opacity")}
+            hint={t("opacityHint")}
+            min={30}
+            max={100}
+            unit="%"
           />
-          {values.wallpaper ? (
-            <SettingsSlider
-              {...slider("opacity")}
-              label={t("opacity")}
-              hint={t("opacityHint")}
-              min={30}
-              max={100}
-              unit="%"
-            />
-          ) : null}
-          {values.wallpaper ? (
-            <SettingsSlider
-              {...slider("dim")}
-              label={t("dim")}
-              hint={t("dimHint")}
-              min={0}
-              max={90}
-              unit="%"
-            />
-          ) : null}
-          {values.wallpaper ? (
-            <SettingsSlider {...slider("blur")} label={t("blur")} hint={t("blurHint")} min={0} max={60} unit="px" />
-          ) : null}
+          <SettingsSlider {...slider("dim")} label={t("dim")} hint={t("dimHint")} min={0} max={90} unit="%" />
+          <SettingsSlider {...slider("blur")} label={t("blur")} hint={t("blurHint")} min={0} max={60} unit="px" />
         </SettingsCard>
       </SettingsSection>
       <SettingsSection title={`${t("layout")} (${t("desktopAndWeb")})`}>

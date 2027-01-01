@@ -65,7 +65,7 @@ export async function buildLook(
         light: rolesFromSource(source, false, light),
         dark: rolesFromSource(source, true, dark),
       },
-      wallpaper: prefs.wallpaper && image ? image.id : null,
+      wallpaper: image ? image.id : null,
       libraryId: prefs.source === "library" && !unset ? prefs.libraryId : null,
       tiles: prefs.tiles,
       sidebar: prefs.sidebar,

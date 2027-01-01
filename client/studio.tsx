@@ -1,5 +1,5 @@
 import type { PluginScreenProps, PluginSidebarItemProps } from "@getpaseo/plugin/client";
-import { Icon, ScrollView, SettingsAction, SettingsCard, SettingsSwitch, SidebarRow } from "@getpaseo/plugin/client/ui";
+import { Icon, ScrollView, SettingsAction, SettingsCard, SidebarRow } from "@getpaseo/plugin/client/ui";
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useAppearance, type Values } from "./appearance";
@@ -163,16 +163,9 @@ export function createStudio(openSettings: () => void) {
         {group(
           t("background"),
           <SettingsCard>
-            <SettingsSwitch
-              label={t("picture")}
-              value={values.wallpaper}
-              onValueChange={(wallpaper) => save({ wallpaper })}
-            />
-            {values.wallpaper ? (
-              <SettingsSlider {...slider("opacity")} label={t("opacity")} min={30} max={100} unit="%" />
-            ) : null}
-            {values.wallpaper ? <SettingsSlider {...slider("dim")} label={t("dim")} min={0} max={90} unit="%" /> : null}
-            {values.wallpaper ? <SettingsSlider {...slider("blur")} label={t("blur")} min={0} max={60} unit="px" /> : null}
+            <SettingsSlider {...slider("opacity")} label={t("opacity")} min={30} max={100} unit="%" />
+            <SettingsSlider {...slider("dim")} label={t("dim")} min={0} max={90} unit="%" />
+            <SettingsSlider {...slider("blur")} label={t("blur")} min={0} max={60} unit="px" />
           </SettingsCard>,
         )}
         <View style={row}>{chip({ label: t("moreSettings"), icon: "Settings2", onPress: openSettings })}</View>

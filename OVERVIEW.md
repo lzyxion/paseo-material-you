@@ -1,4 +1,4 @@
-Material You builds a light and dark Paseo theme from your wallpaper with Material 3 dynamic color. It can also show the wallpaper behind the workspace, separate split panes into rounded tiles, and draw buttons, menus, dialogs, and the composer with Material 3 colors and shapes.
+Material You builds a light and dark Paseo theme from your wallpaper with Material 3 dynamic color. It shows the wallpaper behind the workspace, separates split panes into rounded tiles, and draws buttons, menus, dialogs, and the composer with Material 3 colors and shapes.
 
 ## Setup
 
@@ -11,7 +11,7 @@ Requires Paseo 0.23.0 or later. Select Material You in Settings > Appearance. Th
 - **Sidebar**: collapses to a rail of project icons. A ring marks a project with running agents, and a dot marks one that needs a reply, failed, or has news.
 - **Windows**: settings, plugins, schedules, and screens that plugins open from the top of the sidebar appear as a centered window over the workspace. Click outside or press Esc to close it. The conversation behind the window pauses until you close it.
 
-Tiles, the backdrop, and the icon rail can each be turned off. The plugin's screens are in English and Korean.
+Tiles and the icon rail can each be turned off. The plugin's screens are in English and Korean.
 
 ## Data and network
 
