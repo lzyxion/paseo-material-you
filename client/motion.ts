@@ -459,7 +459,13 @@ export function createMotion(railAttribute: string): MotionEngine {
         delay,
         fill: "both",
       });
-      if (outer.startTime !== null) motion.startTime = outer.startTime;
+      // 칸이 아직 그려지기 전이면 시작 시각이 없다. 그대로 두면 이것만 몇 프레임 늦게 시작해 칸과 어긋난다.
+      // 취소된 움직임은 시각을 적으면 되살아나므로 건드리지 않는다.
+      const sync = () => {
+        if (outer.startTime !== null && motion.currentTime !== null && motion.startTime !== outer.startTime) motion.startTime = outer.startTime;
+      };
+      if (outer.startTime !== null) sync();
+      else outer.ready.then(sync, () => {});
       return motion;
     };
 
@@ -567,13 +573,14 @@ export function createMotion(railAttribute: string): MotionEngine {
         }
       }
       if (ghost) {
-        inside.push(along(ghost.el, () => ({ translate: `${(drawn.inset ?? 0) - ghost.inset}px 0` })));
-        // 사본의 턴 목록은 흐려질 때까지 옛 자리에 그대로 둔다.
+        const slid = (drawn.inset ?? 0) - ghost.inset;
+        inside.push(along(ghost.el, () => ({ translate: `${slid}px 0` })));
+        // 사본의 턴 목록은 글을 따라가지 않고, 흐려질 때까지 칸의 왼쪽 끝에 그대로 둔다.
         const rail = ghost.el.querySelector(OUTLINE);
-        const at = rail && middle(rail);
-        if (rail && at !== null && before.rail !== null) {
-          const off = before.rail - at;
-          inside.push(along(rail, (i) => ({ translate: `0 ${off - sunk(i)}px` })));
+        if (rail) {
+          const at = middle(rail);
+          const off = at !== null && before.rail !== null ? before.rail - at : sunk(0);
+          inside.push(along(rail, (i) => ({ translate: `${-shift(body!, i) - slid}px ${off - sunk(i)}px` })));
         }
         for (const bubble of Array.from(ghost.el.querySelectorAll(BUBBLE))) {
           inside.push(along(bubble, (i) => ({ translate: `${column(i) - ghost.wide}px 0` })));
