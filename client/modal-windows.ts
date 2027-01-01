@@ -36,6 +36,11 @@ const web = Platform.OS === "web" ? (globalThis as unknown as Globals) : null;
 export const WINDOW = "data-my-window";
 /** 그 뒤에 비치는 작업 화면 */
 export const BACKDROP = "data-my-backdrop";
+/**
+ * 아직 비어 있는 설정 화면. 앱을 켜고 처음 열 때는 Paseo가 설정을 따로 불러오며 0.3초쯤 빈 화면을 둔다.
+ * 내용으로는 설정인지 알 수 없으므로 주소로 알아보고 미리 창으로 띄운다.
+ */
+export const PENDING = "data-my-pending";
 /** 닫느라 지난 화면을 거슬러 가는 동안 */
 const CLOSING = "data-my-closing";
 
@@ -49,6 +54,7 @@ const HOST =
 const OPENERS = '[data-testid="sidebar-plugins"], [data-testid="sidebar-schedules"]';
 const KNOWN =
   '[data-testid="plugins-scroll"], [data-testid^="plugin-page"], [data-testid="plugin-listing"], [data-testid^="schedules-"]';
+const SETTINGS_ROUTE = /^\/settings(\/|$)/;
 const ROUTE = /^\/(plugins|schedules)(\/|$)/;
 /** 누른 뒤 화면이 바뀌기를 기다리는 시간 */
 const WAIT_MS = 1500;
@@ -112,7 +118,9 @@ export function createModalWindows(): ModalWindows {
       put(top, WINDOW, true);
     }
     // 창 위에 설정을 열어도 뒤에는 작업 화면이 비쳐야 한다.
-    const open = top.hasAttribute(WINDOW) || (settings && all.some((screen) => screen.hasAttribute(WINDOW)));
+    const pending = !settings && !host && SETTINGS_ROUTE.test(web!.location.pathname);
+    for (const screen of all) put(screen, PENDING, pending && screen === top);
+    const open = pending || top.hasAttribute(WINDOW) || (settings && all.some((screen) => screen.hasAttribute(WINDOW)));
     const behind = open
       ? all
           .slice(0, all.indexOf(top))
@@ -120,7 +128,7 @@ export function createModalWindows(): ModalWindows {
           .find((screen) => !screen.hasAttribute(WINDOW) && !screen.hasAttribute(PAST) && !screen.querySelector(SETTINGS))
       : null;
     // 뒤에 비칠 작업 화면이 없으면(주소로 바로 연 때) 원래대로 둔다.
-    if (open && !behind) put(top, WINDOW, false);
+    if (open && !behind) for (const name of [WINDOW, PENDING]) put(top, name, false);
     for (const screen of all) put(screen, BACKDROP, screen === behind);
   }
   const observer = new web.MutationObserver(settle);
@@ -175,7 +183,7 @@ export function createModalWindows(): ModalWindows {
       stack = null;
       watchUntil = 0;
       root.removeAttribute(CLOSING);
-      for (const name of [WINDOW, BACKDROP]) {
+      for (const name of [WINDOW, BACKDROP, PENDING]) {
         for (const node of Array.from(document.querySelectorAll(`[${name}]`))) node.removeAttribute(name);
       }
     },

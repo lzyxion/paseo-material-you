@@ -3,7 +3,7 @@ import { ENTER, LEVEL3, SCRIM, SHAPE } from "./material-css";
 import { ARCHIVED, ARCHIVED_BASE, archivedCss, createModalArchived } from "./modal-archived";
 import { BEHIND_PAGE, createModalPages, OPENED, PAGE, PAST, pagesBaseCss, pagesCss, ROOMY } from "./modal-pages";
 import { BASE, createModalSurfaces, STACKED, SURFACE } from "./modal-surfaces";
-import { BACKDROP, createModalWindows, WINDOW, windowsCss } from "./modal-windows";
+import { BACKDROP, createModalWindows, PENDING, WINDOW, windowsCss } from "./modal-windows";
 import { createVars } from "./vars";
 
 // Paseo는 설정을 열 때 작업 화면을 없애지 않고 숨겨 둔다. 그 화면을 다시 보이게 하고 설정을 가운데 창으로 줄인다.
@@ -32,6 +32,7 @@ interface Node {
   blur(): void;
 }
 interface ModalGlobals {
+  readonly location: { readonly pathname: string };
   requestAnimationFrame(callback: () => void): number;
   MutationObserver: new (listener: (changes: { target: Node }[]) => void) => {
     observe(node: Node, options: { attributes: true; attributeFilter: string[]; subtree: true }): void;
@@ -83,7 +84,7 @@ const BEHINDS = [
   `[${BEHIND_PAGE}]`, `[${BACKDROP}]`, `[${BASE}]`,
 ];
 const BEHIND = `${SHELL} :is(${BEHINDS.join(", ")}, [${ARCHIVED_BASE}])`;
-const MODALS = [`${HIDDEN} + ${SHOWN}:has(${SETTINGS}, ${SURFACE})`, `[${PAGE}]`, `[${WINDOW}]`, `[${STACKED}]`];
+const MODALS = [`${HIDDEN} + ${SHOWN}:has(${SETTINGS}, ${SURFACE})`, `[${PAGE}]`, `[${WINDOW}]`, `[${STACKED}]`, `[${PENDING}]`];
 const MODAL = `${SHELL} :is(${MODALS.join(", ")})`;
 /**
  * 규칙이 겨누는 요소를 `:is()`로 묶으면 브라우저가 화면의 모든 요소에 그 규칙을 대 본다.
@@ -118,7 +119,7 @@ const cssString = (text: string) => `"${text.replace(/["\\]/g, "\\$&").replace(/
 export function modalCss(on: string): string {
   // `:has` 안에는 `:has`를 쓸 수 없어 설정 메뉴까지 바로 내려간다. 조건을 하나로 묶어야 창 안에서
   // 옮겨 다니는 동안 표시가 그대로여서, 뒤의 화면을 다시 계산하지 않는다.
-  const settings = `${on}:has(${SHELL} ${HIDDEN} + ${SHOWN} ${SETTINGS}, [${BEHIND_PAGE}])`;
+  const settings = `${on}:has(${SHELL} ${HIDDEN} + ${SHOWN} ${SETTINGS}, [${BEHIND_PAGE}], [${PENDING}])`;
   const open = `${on}:has(${SHELL} ${HIDDEN} + ${SHOWN} ${SETTINGS}, ${SHELL} ${HIDDEN} + ${SHOWN} ${SURFACE}, [${BEHIND_PAGE}], [${BACKDROP}], [${ARCHIVED}])`;
   const surface = `${on} ${SHELL} ${HIDDEN} + ${SHOWN} :has(> ${SURFACE})`;
   const opening = `${on}:not([${OPENED}])`;
@@ -156,6 +157,7 @@ export function modalCss(on: string): string {
     `${on} ${MODAL} [data-testid="screen-header-row"] { padding-left: ${HEADER_PAD}px !important; padding-right: ${HEADER_PAD}px !important; }`,
     pagesCss(on),
     windowsCss(on),
+    `${on} [${PENDING}] { background-color: var(--md-settings) !important; }`,
   ];
   // 좁거나 낮은 창에서는 설정이 답답해지므로 원래대로 화면을 다 쓴다.
   // 폭은 잰 요소만 쓴다. 자식에게 물려주면 폭이 바뀔 때마다 대화 전체를 다시 계산한다.
@@ -225,15 +227,18 @@ export function createSettingsModal(version: () => number): SettingsModal {
   let watchUntil = 0;
   /** 얼어붙은 것이 그대로인데 뒤의 화면을 다시 찾아볼 시각 */
   let retryAt = 0;
-  let missedAt = -1;
+  let missedAt = "";
   const isFrozen = ({ isConnected, style }: Node) =>
     isConnected && style.getPropertyValue("display") === "none" && style.getPropertyPriority("display") === "important";
   const thaw = () => {
     // 작업공간만 바꿀 때는 뒤의 화면이 생기지 않는다. 그동안 매 프레임 찾지 않는다.
-    if (frozen.length === 0 || (missedAt === version() && Date.now() < retryAt)) return;
+    // 주소는 화면보다 조금 늦게 바뀌므로 그것도 함께 본다.
+    const now = `${version()} ${web.location.pathname}`;
+    if (frozen.length === 0 || (missedAt === now && Date.now() < retryAt)) return;
+    if (!document.querySelector(BEHIND)) windows.check();
     if (!document.querySelector(BEHIND)) {
       retryAt = Date.now() + RETRY_MS;
-      missedAt = version();
+      missedAt = now;
       return;
     }
     for (const node of frozen) if (isFrozen(node)) node.style.removeProperty("display");
@@ -313,7 +318,9 @@ export function createSettingsModal(version: () => number): SettingsModal {
   };
   return {
     check() {
-      if (enabled) archived.check();
+      if (!enabled) return;
+      windows.check();
+      archived.check();
     },
     update(next) {
       enabled = next;
